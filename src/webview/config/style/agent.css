@@ -211,7 +211,7 @@
     font-size: 12px;
     color: var(--vscode-input-foreground);
     background-color: var(--vscode-input-background);
-    border: 1px solid var(--vscode-input-border);
+    border: 1px solid var(--s-input-border);
     border-radius: 4px;
     outline: none;
     transition: border-color 0.2s ease;
@@ -305,7 +305,7 @@
 
 .add-agent-form .tools-selection {
     margin-top: 4px;
-    border: 1px solid var(--vscode-input-border);
+    border: 1px solid var(--s-input-border);
     border-radius: 4px;
     padding: 4px;
     background: var(--vscode-input-background);

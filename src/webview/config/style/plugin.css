@@ -412,7 +412,7 @@
     padding: 8px 10px;
     background: var(--vscode-input-background);
     color: var(--vscode-input-foreground);
-    border: 1px solid var(--vscode-input-border);
+    border: 1px solid var(--s-input-border);
     border-radius: var(--s-radius-md);
     font-size: var(--s-font-md);
     outline: none;

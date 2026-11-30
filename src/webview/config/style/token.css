@@ -54,6 +54,9 @@
     --s-card-hover-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
     --s-card-header-padding: 10px 14px;
 
+    /* 输入框边框 —— Light (Visual Studio) / Dark+ 等经典主题未定义 --vscode-input-border，缺省回退到面板边框色 */
+    --s-input-border: var(--vscode-input-border, var(--vscode-panel-border, rgba(128, 128, 128, 0.35)));
+
     /* 次要按钮 —— 不依赖 vscode secondary 变量，部分主题未定义或值为透明 */
     --s-btn-secondary-bg: color-mix(in srgb, var(--vscode-foreground, #ccc) 15%, transparent);
     --s-btn-secondary-fg: var(--vscode-foreground, #ccc);
