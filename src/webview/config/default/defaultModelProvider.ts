@@ -102,7 +102,7 @@ export const defaultModelProvider: Record<string, ProviderDefaults> = {
         modelsUrl: 'https://api.minimaxi.com/anthropic/v1/models',
         baseURLPlaceholder: 'https://api.minimaxi.com/anthropic',
         apiKeyProviderLabel: 'MiniMax',
-        defaultModel: 'MiniMax-M3.1-Flash',
+        defaultModel: 'MiniMax-M4',
         apikeyUrl: 'https://platform.minimaxi.com/user-center/basic-information/interface-key',
         defaultAdapt: 'anthropic',
     },
@@ -140,7 +140,7 @@ export const defaultModelProvider: Record<string, ProviderDefaults> = {
         baseURLPlaceholder: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
         apiKeyProviderLabel: 'Alibaba Cloud',
         defaultModel: 'qwen3.8-flash',
-        apikeyUrl: 'https://bailian.console.aliyun.com/cn-beijing?api-key',
+        apikeyUrl: 'https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key',
         defaultAdapt: 'openai',
     },
     'volcengine': {

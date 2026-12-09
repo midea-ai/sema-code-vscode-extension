@@ -12,6 +12,8 @@ export interface IconSelectOption {
     icon?: React.ReactNode;
     /** 禁用该选项（可见但不可选） */
     disabled?: boolean;
+    /** 悬浮提示文案（如带服务商后缀的完整模型名），缺省不显示 */
+    title?: string;
 }
 
 interface IconSelectProps {
@@ -123,6 +125,7 @@ const IconSelect: React.FC<IconSelectProps> = ({ id, value, options, onChange, d
                         <div
                             key={opt.value}
                             className={`icon-select-item ${opt.value === value ? 'selected' : ''} ${opt.disabled ? 'disabled' : ''}`}
+                            title={opt.title}
                             onClick={() => selectOption(opt)}
                         >
                             {opt.icon}

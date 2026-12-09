@@ -60,6 +60,8 @@ const TaskConfig: React.FC<TaskConfigProps> = ({ config, vscode }) => {
     const toOption = (modelName: string) => ({
         value: modelName,
         label: parseModelName(modelName),
+        // 悬浮显示完整的 "模型名[服务商名]"，同名不同服务商时靠它区分（与输入框模型面板一致）
+        title: modelName,
         icon: <ProviderLogo provider={parseProviderKey(modelName)} className="icon-select-logo" />
     });
     const modelOptions = availableModels.map(toOption);
