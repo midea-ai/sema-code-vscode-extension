@@ -32,7 +32,7 @@ import VizEmbed from './blocks/VizEmbed';
 import TurnNav, { turnNavItems, MIN_TURNS } from './components/TurnNav';
 import { isVizPath } from '../common/viz';
 import { TOOL_NAME_RUN_SHELL, TOOL_NAME_WRITE_FILE, TOOL_NAME_PATCH_FILE } from '../../utils/tool';
-import { TASK_TYPE_SHELL, TASK_TYPE_AGENT } from '../config/BackgroundTaskConfig';
+import { TASK_TYPE_SHELL, TASK_TYPE_AGENT, TASK_TYPE_MCP } from '../config/BackgroundTaskConfig';
 import PreviewDialogs from './utils/PreviewDialogs';
 
 interface ChatSessionProps {
@@ -1141,11 +1141,15 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
                         const tasks = Array.from(runningTasks.values());
                         const bashCount = tasks.filter(t => t.type === TASK_TYPE_SHELL).length;
                         const agentCount = tasks.filter(t => t.type === TASK_TYPE_AGENT).length;
+                        const mcpCount = tasks.filter(t => t.type === TASK_TYPE_MCP).length;
+                        const activeKinds = [bashCount, agentCount, mcpCount].filter(c => c > 0).length;
                         let label: string;
-                        if (bashCount > 0 && agentCount > 0) {
+                        if (activeKinds > 1) {
                             label = `${tasks.length} background tasks`;
                         } else if (agentCount > 0) {
                             label = `${agentCount} background agent${agentCount > 1 ? 's' : ''}`;
+                        } else if (mcpCount > 0) {
+                            label = `${mcpCount} background MCP tool${mcpCount > 1 ? 's' : ''}`;
                         } else {
                             label = `${bashCount} background bash${bashCount > 1 ? 'es' : ''}`;
                         }

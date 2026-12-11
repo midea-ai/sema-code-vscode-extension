@@ -54,6 +54,7 @@ export class ConfigController {
             // 配置页任务面板据此实时增删（对齐 VSCode handleTaskStart/End → pushTaskStart/pushTaskEnd）。
             else if (event === 'task:start' || event === 'task:transfer') this.postToApp({ command: 'taskStart', data });
             else if (event === 'task:end') this.postToApp({ command: 'taskEnd', data });
+            else if (event === 'task:progress') this.postToApp({ command: 'taskProgress', data });
         });
         t.setAppMessageHandler((m) => this.postToApp(m));
     }
@@ -464,6 +465,15 @@ export class ConfigController {
             // ─── 后台任务面板（D4：跨会话聚合，走 gRPC）─────────────────
             case 'loadTaskList':
                 await this.respond('loadTaskListResult', () => this.core.getTaskList(), (data) => ({ data }));
+                break;
+            case 'getTaskOutput':
+                try {
+                    await this.ensureInit();
+                    const output = await this.core.getTaskOutput(m.taskId);
+                    this.postToApp({ command: 'getTaskOutputResult', success: true, taskId: m.taskId, output: typeof output === 'string' ? output : '' });
+                } catch (e: any) {
+                    this.postToApp({ command: 'getTaskOutputResult', success: false, taskId: m.taskId, output: '', message: e?.message || '' });
+                }
                 break;
             case 'watchTask': try { await this.ensureInit(); await this.core.watchTask(m.taskId); } catch { /* ignore */ } break;
             case 'unwatchTask': try { await this.ensureInit(); await this.core.unwatchTask(m.taskId); } catch { /* ignore */ } break;

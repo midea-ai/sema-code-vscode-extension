@@ -15,9 +15,16 @@ interface BackgroundTaskConfigProps {
 
 export const TASK_TYPE_SHELL = 'RunShell';
 export const TASK_TYPE_AGENT = 'SubAgent';
+export const TASK_TYPE_MCP = 'MCPTool';
 
-type TaskType = typeof TASK_TYPE_SHELL | typeof TASK_TYPE_AGENT;
+type TaskType = typeof TASK_TYPE_SHELL | typeof TASK_TYPE_AGENT | typeof TASK_TYPE_MCP;
 type TaskStatus = 'running' | 'completed' | 'failed' | 'killed';
+
+const normalizeTaskType = (raw: unknown): TaskType => {
+    if (raw === TASK_TYPE_AGENT) return TASK_TYPE_AGENT;
+    if (raw === TASK_TYPE_MCP) return TASK_TYPE_MCP;
+    return TASK_TYPE_SHELL;
+};
 
 interface TaskItem {
     taskId: string;
@@ -30,6 +37,7 @@ interface TaskItem {
     exitCode?: number;
     summary?: string;
     agentType?: string;
+    progress?: string;
 }
 
 /** 状态文案在渲染期取，模块顶层常量不能存 t() 结果 */
@@ -73,22 +81,38 @@ const BashOutputPanel: React.FC<{ taskId: string; command?: string; status: Task
     const [output, setOutput] = useState('');
 
     useEffect(() => {
-        setOutput('');
-        vscode.postMessage({ command: 'watchTask', taskId });
+        if (status === 'running') {
+            setOutput('');
+            vscode.postMessage({ command: 'watchTask', taskId });
 
+            const handleMessage = (event: MessageEvent) => {
+                const msg = event.data;
+                if (msg.command === 'taskDelta' && msg.taskId === taskId) {
+                    setOutput(prev => prev + msg.delta);
+                }
+            };
+            window.addEventListener('message', handleMessage);
+
+            return () => {
+                window.removeEventListener('message', handleMessage);
+                vscode.postMessage({ command: 'unwatchTask', taskId });
+            };
+        }
+
+        // 已结束：直接拉取落盘后的最终输出覆盖展示，比 delta 累计更准确且无需订阅
         const handleMessage = (event: MessageEvent) => {
             const msg = event.data;
-            if (msg.command === 'taskDelta' && msg.taskId === taskId) {
-                setOutput(prev => prev + msg.delta);
+            if (msg.command === 'getTaskOutputResult' && msg.taskId === taskId) {
+                setOutput(typeof msg.output === 'string' ? msg.output : '');
             }
         };
         window.addEventListener('message', handleMessage);
+        vscode.postMessage({ command: 'getTaskOutput', taskId });
 
         return () => {
             window.removeEventListener('message', handleMessage);
-            vscode.postMessage({ command: 'unwatchTask', taskId });
         };
-    }, [taskId, vscode]);
+    }, [taskId, status, vscode]);
 
     const handleViewAll = () => {
         vscode.postMessage({
@@ -128,13 +152,86 @@ const BashOutputPanel: React.FC<{ taskId: string; command?: string; status: Task
     );
 };
 
-const CommandPanel: React.FC<{ command: string; taskId: string; vscode: VscodeApi }> = ({ command, taskId, vscode }) => {
+const McpOutputPanel: React.FC<{ taskId: string; command?: string; status: TaskStatus; progress?: string; vscode: VscodeApi }> = ({ taskId, command, status, progress, vscode }) => {
     const t = useT();
+    const [output, setOutput] = useState('');
+
+    useEffect(() => {
+        if (status === 'running') {
+            setOutput('');
+            return;
+        }
+
+        // MCP 任务结束后一次性拉取完整最终结果覆盖展示，不混入中间进度
+        const handleMessage = (event: MessageEvent) => {
+            const msg = event.data;
+            if (msg.command === 'getTaskOutputResult' && msg.taskId === taskId) {
+                setOutput(typeof msg.output === 'string' ? msg.output : '');
+            }
+        };
+        window.addEventListener('message', handleMessage);
+        vscode.postMessage({ command: 'getTaskOutput', taskId });
+
+        return () => {
+            window.removeEventListener('message', handleMessage);
+        };
+    }, [taskId, status, vscode]);
+
+    if (status === 'running') {
+        return (
+            <div className="task-detail-output-section">
+                <div className="task-detail-output-label">{t('config.bgTask.progress')}</div>
+                <pre className="task-detail-output">
+                    {progress || t('config.bgTask.waitingResult')}
+                </pre>
+            </div>
+        );
+    }
+
+    const handleViewAll = () => {
+        vscode.postMessage({
+            command: 'openBashOutput',
+            content: output,
+            title: command || taskId,
+            toolId: taskId
+        });
+    };
+
+    if (!output) {
+        return (
+            <div className="task-detail-output-section">
+                <div className="task-detail-output-label">{t('config.bgTask.output')}</div>
+                <pre className="task-detail-output">{t('tool.noOutput')}</pre>
+            </div>
+        );
+    }
+
+    const contentLines = output.split('\n').filter(line => line.trim());
+    const totalLines = contentLines.length;
+    const visibleLines = totalLines > MAX_LINES ? contentLines.slice(-MAX_LINES) : contentLines;
+    const omittedCount = totalLines > MAX_LINES ? totalLines - MAX_LINES : 0;
+
+    return (
+        <div className="task-detail-output-section">
+            <div className="task-detail-output-label">{t('config.bgTask.output')}</div>
+            <pre className="task-detail-output">
+                {omittedCount > 0 && (
+                    <div className="bash-omitted-lines bash-omitted-lines-clickable" onClick={handleViewAll}>{t('chat.omittedLines', { count: omittedCount })}</div>
+                )}
+                {visibleLines.join('\n')}
+            </pre>
+        </div>
+    );
+};
+
+const CommandPanel: React.FC<{ command: string; taskId: string; label?: string; vscode: VscodeApi }> = ({ command, taskId, label, vscode }) => {
+    const t = useT();
+    const displayLabel = label ?? t('config.bgTask.command');
     const handleViewAll = () => {
         vscode.postMessage({
             command: 'openBashOutput',
             content: command,
-            title: `${t('config.bgTask.command')} ${command.split('\n')[0]}`,
+            title: `${displayLabel} ${command.split('\n')[0]}`,
             toolId: taskId + '-cmd'
         });
     };
@@ -146,7 +243,7 @@ const CommandPanel: React.FC<{ command: string; taskId: string; vscode: VscodeAp
 
     return (
         <div className="task-detail-output-section">
-            <div className="task-detail-output-label">{t('config.bgTask.command')}</div>
+            <div className="task-detail-output-label">{displayLabel}</div>
             <pre className="task-detail-output task-detail-command">
                 {visibleLines.join('\n')}
                 {omittedCount > 0 && (
@@ -191,11 +288,12 @@ const BackgroundTaskConfig: React.FC<BackgroundTaskConfigProps> = ({ vscode, ref
                                     taskId: item.taskId,
                                     filepath: item.filepath,
                                     command: item.command,
-                                    type: (item.type === TASK_TYPE_AGENT ? TASK_TYPE_AGENT : TASK_TYPE_SHELL) as TaskType,
+                                    type: normalizeTaskType(item.type),
                                     status: item.status || 'running',
                                     startTime: item.startTime || Date.now(),
                                     endTime: item.endTime,
                                     agentType: item.agentType,
+                                    progress: item.progress,
                                 });
                             }
                             return next;
@@ -209,13 +307,25 @@ const BackgroundTaskConfig: React.FC<BackgroundTaskConfigProps> = ({ vscode, ref
                             taskId: msg.data.taskId,
                             filepath: msg.data.filepath,
                             command: msg.data.command,
-                            type: msg.data.type || TASK_TYPE_SHELL,
+                            type: normalizeTaskType(msg.data.type),
                             status: msg.data.status || 'running',
                             startTime: msg.data.startTime || Date.now(),
                             agentType: msg.data.agentType,
+                            progress: msg.data.progress,
                         });
                         return next;
                     });
+                    break;
+                case 'taskProgress':
+                    if (msg.data?.taskId) {
+                        setTasks(prev => {
+                            const existing = prev.get(msg.data.taskId);
+                            if (!existing) return prev;
+                            const next = new Map(prev);
+                            next.set(msg.data.taskId, { ...existing, progress: msg.data.progress });
+                            return next;
+                        });
+                    }
                     break;
                 case 'taskEnd':
                     setTasks(prev => {
@@ -233,7 +343,7 @@ const BackgroundTaskConfig: React.FC<BackgroundTaskConfigProps> = ({ vscode, ref
                             next.set(msg.data.taskId, {
                                 taskId: msg.data.taskId,
                                 filepath: msg.data.filepath,
-                                type: msg.data.type || TASK_TYPE_SHELL,
+                                type: normalizeTaskType(msg.data.type),
                                 status: msg.data.status || 'completed',
                                 startTime: msg.data.startTime || Date.now(),
                                 endTime: msg.data.endTime || Date.now(),
@@ -296,13 +406,24 @@ const BackgroundTaskConfig: React.FC<BackgroundTaskConfigProps> = ({ vscode, ref
     };
 
     const allTasks = Array.from(tasks.values()).sort((a, b) => b.startTime - a.startTime);
-    // 运行中的 Shell / Agent 各自成组，已结束的（完成、失败、已停止）统一收进「已结束」按结束时间倒序
+    // 运行中的 Shell / Agent / MCP 各自成组，已结束的（完成、失败、已停止）统一收进「已结束」按结束时间倒序
     const runningShells = allTasks.filter(task => task.type === TASK_TYPE_SHELL && task.status === 'running');
     const runningAgents = allTasks.filter(task => task.type === TASK_TYPE_AGENT && task.status === 'running');
+    const runningMcps = allTasks.filter(task => task.type === TASK_TYPE_MCP && task.status === 'running');
     const endedTasks = allTasks
         .filter(task => task.status !== 'running')
         .sort((a, b) => (b.endTime ?? b.startTime) - (a.endTime ?? a.startTime));
     const selectedTask = selectedTaskId ? tasks.get(selectedTaskId) : null;
+
+    // 有运行中任务的分组排前面，空分组排后面；MCP 没有运行中任务时整组隐藏（保持原行为）
+    type RunningGroup = { key: string; title: string; tasks: TaskItem[]; emptyText: string | null };
+    const runningGroups: RunningGroup[] = [
+        { key: 'shell', title: 'Shells', tasks: runningShells, emptyText: t('config.bgTask.noShell') },
+        { key: 'agent', title: 'Agents', tasks: runningAgents, emptyText: t('config.bgTask.noAgent') },
+        { key: 'mcp', title: 'MCP Tools', tasks: runningMcps, emptyText: null },
+    ]
+        .filter(group => group.tasks.length > 0 || group.emptyText !== null)
+        .sort((a, b) => Number(b.tasks.length > 0) - Number(a.tasks.length > 0));
 
     const getTaskDisplayName = (task: TaskItem) => {
         if (task.type === TASK_TYPE_AGENT && task.agentType) {
@@ -327,6 +448,9 @@ const BackgroundTaskConfig: React.FC<BackgroundTaskConfigProps> = ({ vscode, ref
                     )}
                     {getTaskDisplayName(task)}
                 </span>
+                {task.status === 'running' && task.type === TASK_TYPE_MCP && task.progress && (
+                    <span className="task-row-progress" title={task.progress}>{task.progress}</span>
+                )}
                 {task.status === 'running' && (
                     <button
                         className="task-kill-btn"
@@ -404,11 +528,24 @@ const BackgroundTaskConfig: React.FC<BackgroundTaskConfigProps> = ({ vscode, ref
         </div>
     );
 
+    const renderMcpDetail = (task: TaskItem) => (
+        <div>
+            {renderDetailHeader(t('config.bgTask.mcpDetail'))}
+            {renderDetailMeta(task)}
+            <CommandPanel command={task.command || task.filepath} taskId={task.taskId} label={t('config.bgTask.mcpTool')} vscode={vscode} />
+            <McpOutputPanel taskId={task.taskId} command={task.command || task.filepath} status={task.status} progress={task.progress} vscode={vscode} />
+        </div>
+    );
+
     const renderDetailPanel = () => {
         if (!selectedTask) return null;
         return (
             <div className="task-detail-panel">
-                {selectedTask.type === TASK_TYPE_SHELL ? renderBashDetail(selectedTask) : renderAgentDetail(selectedTask)}
+                {selectedTask.type === TASK_TYPE_SHELL
+                    ? renderBashDetail(selectedTask)
+                    : selectedTask.type === TASK_TYPE_MCP
+                        ? renderMcpDetail(selectedTask)
+                        : renderAgentDetail(selectedTask)}
             </div>
         );
     };
@@ -420,33 +557,21 @@ const BackgroundTaskConfig: React.FC<BackgroundTaskConfigProps> = ({ vscode, ref
 
             {/* Task sections */}
             <div className="section-groups">
-                {/* Shells（仅运行中） */}
-                <div className="section-group">
-                    <div className="section-group-title">
-                        Shells · {t('config.bgTask.status.running')}
-                        {runningShells.length > 0 && (
-                            <span className="section-group-count">({runningShells.length})</span>
-                        )}
+                {/* Shells / Agents / MCP：有运行中任务的在前，空分组在后 */}
+                {runningGroups.map(group => (
+                    <div className="section-group" key={group.key}>
+                        <div className="section-group-title">
+                            {group.title} · {t('config.bgTask.status.running')}
+                            {group.tasks.length > 0 && (
+                                <span className="section-group-count">({group.tasks.length})</span>
+                            )}
+                        </div>
+                        {group.tasks.length > 0
+                            ? <div>{group.tasks.map(task => renderTaskRow(task, false))}</div>
+                            : <div className="section-empty">{group.emptyText}</div>
+                        }
                     </div>
-                    {runningShells.length > 0
-                        ? <div>{runningShells.map(task => renderTaskRow(task, false))}</div>
-                        : <div className="section-empty">{t('config.bgTask.noShell')}</div>
-                    }
-                </div>
-
-                {/* Agents（仅运行中） */}
-                <div className="section-group">
-                    <div className="section-group-title">
-                        Agents · {t('config.bgTask.status.running')}
-                        {runningAgents.length > 0 && (
-                            <span className="section-group-count">({runningAgents.length})</span>
-                        )}
-                    </div>
-                    {runningAgents.length > 0
-                        ? <div>{runningAgents.map(task => renderTaskRow(task, false))}</div>
-                        : <div className="section-empty">{t('config.bgTask.noAgent')}</div>
-                    }
-                </div>
+                ))}
 
                 {/* 已结束：完成 / 失败 / 已停止，按结束时间倒序，默认折叠 */}
                 {endedTasks.length > 0 && (

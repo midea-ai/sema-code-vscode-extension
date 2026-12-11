@@ -37,6 +37,17 @@
     font-family: var(--vscode-editor-font-family, monospace);
 }
 
+.task-row-progress {
+    flex: 0 1 35%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--vscode-descriptionForeground, #888);
+    font-size: 11px;
+    text-align: right;
+}
+
 .task-time-tag {
     flex: none;
     color: var(--vscode-descriptionForeground, #888);

@@ -171,6 +171,7 @@ export class ConfigWebviewProvider {
                 loadRuleInfo:               () => this.loadRuleInfo(),
                 refreshRuleInfo:            () => this.refreshRuleInfo(),
                 loadTaskList:               () => this.loadTaskList(),
+                getTaskOutput:              () => this.getTaskOutput(m.taskId),
                 watchTask:                  () => this.watchTask(m.taskId),
                 unwatchTask:                () => Promise.resolve(this.unwatchTask(m.taskId)),
                 stopTask:                   () => this.stopTask(m.taskId),
@@ -1110,6 +1111,20 @@ export class ConfigWebviewProvider {
 
     public pushTaskEnd(data: any) {
         this.postMessage({ command: 'taskEnd', data });
+    }
+
+    public pushTaskProgress(data: any) {
+        this.postMessage({ command: 'taskProgress', data });
+    }
+
+    private async getTaskOutput(taskId: string) {
+        try {
+            await this.ensureCoreReady();
+            const output = this.coreManager.getTaskOutput(taskId);
+            this.postMessage({ command: 'getTaskOutputResult', success: true, taskId, output });
+        } catch (error) {
+            this.postMessage({ command: 'getTaskOutputResult', success: false, taskId, output: '', message: (error as Error).message });
+        }
     }
 
     public navigateTo(page: string, taskId?: string) {

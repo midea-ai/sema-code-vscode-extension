@@ -27,6 +27,7 @@ import {
     TaskStartData,
     TaskEndData,
     TaskTransferData,
+    TaskProgressData,
     ConversationUsageData,
     PermissionLevelUpdateData,
     HookNoticeData,
@@ -103,6 +104,7 @@ export interface SessionWrapperCallbacks {
     onToolExecutionComplete?: (sessionId: string, data: ToolExecutionCompleteData & { agentId?: string }) => void;
     onTaskStart?: (sessionId: string, data: TaskStartData) => void;
     onTaskEnd?: (sessionId: string, data: TaskEndData) => void;
+    onTaskProgress?: (sessionId: string, data: TaskProgressData) => void;
     onSessionCleared?: (sessionId: string) => void;
     onOpenAgentDetail?: (sessionId: string, taskId: string) => void;
     /** 用户在前端响应了某个交互；权限响应时第二参为所选 option key（同意/拒绝）。 */
@@ -328,6 +330,10 @@ export class SemaSessionWrapper {
 
     public getTaskList(): TaskListItem[] {
         return this.session.getTaskList();
+    }
+
+    public getTaskOutput(taskId: string): string {
+        return this.session.getTaskOutput(taskId);
     }
 
     // ─── 状态访问 ─────────────────────────────────────────────────────────────
@@ -957,6 +963,10 @@ export class SemaSessionWrapper {
 
         this.session.on<TaskTransferData>('task:transfer', (data) => {
             this.callbacks.onTaskStart?.(this.sessionId, data);
+        });
+
+        this.session.on<TaskProgressData>('task:progress', (data) => {
+            this.callbacks.onTaskProgress?.(this.sessionId, data);
         });
 
         this.session.on<TaskEndData>('task:end', (data) => {

@@ -210,6 +210,7 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
             onToolExecutionComplete: this.handleToolExecutionComplete,
             onTaskStart: this.handleTaskStart,
             onTaskEnd: this.handleTaskEnd,
+            onTaskProgress: this.handleTaskProgress,
             onSessionCleared: this.handleSessionCleared,
             onOpenAgentDetail: (sessionId, taskId) => {
                 this.chatWebviewProvider.postMessage({ type: 'openAgentDetail', sessionId, taskId });
@@ -761,6 +762,10 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
         this.touchedSessionIds.add(sessionId);
         this.configWebviewProvider.pushTaskEnd(data);
         this.chatWebviewProvider.postMessage({ type: 'taskEnd', sessionId, data });
+    };
+
+    private handleTaskProgress = (_sessionId: string, data: any): void => {
+        this.configWebviewProvider.pushTaskProgress(data);
     };
 
     private handleSessionCleared = (sessionId: string): void => {

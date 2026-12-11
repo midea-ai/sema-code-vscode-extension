@@ -503,6 +503,11 @@ export class SemaProcessWrapper {
         return ids.length > 0 ? this.semaCore.getSession(ids[0]) : undefined;
     }
 
+    public getTaskOutput(taskId: string): string {
+        const session = this.anySession();
+        return session ? session.getTaskOutput(taskId) : '';
+    }
+
     public watchTask(taskId: string, onDelta: (delta: string) => void): () => void {
         const session = this.anySession();
         return session ? session.watchTask(taskId, onDelta) : () => { };

@@ -199,6 +199,7 @@ export class RemoteCore {
         if (!sessions.length) throw new Error(t('host.noSession'));
         return sessions[0];
     }
+    async getTaskOutput(taskId: string): Promise<string> { return this.t.call('getTaskOutput', { taskId }, await this.anySessionId()); }
     async stopTask(taskId: string): Promise<any> { return this.t.call('stopTask', { taskId }, await this.anySessionId()); }
     async watchTask(taskId: string): Promise<any> { return this.t.call('watchTask', { taskId }, await this.anySessionId()); }
     async unwatchTask(taskId: string): Promise<any> { return this.t.call('unwatchTask', { taskId }, await this.anySessionId()); }
