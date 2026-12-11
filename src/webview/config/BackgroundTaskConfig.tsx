@@ -448,9 +448,6 @@ const BackgroundTaskConfig: React.FC<BackgroundTaskConfigProps> = ({ vscode, ref
                     )}
                     {getTaskDisplayName(task)}
                 </span>
-                {task.status === 'running' && task.type === TASK_TYPE_MCP && task.progress && (
-                    <span className="task-row-progress" title={task.progress}>{task.progress}</span>
-                )}
                 {task.status === 'running' && (
                     <button
                         className="task-kill-btn"
