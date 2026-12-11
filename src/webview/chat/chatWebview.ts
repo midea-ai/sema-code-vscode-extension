@@ -246,12 +246,12 @@ export class ChatWebviewProvider {
         const wrapper = this.sessionController.getSessionWrapper(sessionId);
         if (!wrapper) return;
         try {
-            this.postMessage({ type: 'closePermissionPanel', sessionId });
-            this.postMessage({ type: 'closeAskFormPanel', sessionId });
+            // 仅关闭前台交互面板，保留仍在独立运行的后台子代理权限/问答弹窗；不调 stopAllTasks，避免误杀后台 Shell / SubAgent / MCP
+            this.postMessage({ type: 'closePermissionPanel', sessionId, foregroundOnly: true });
+            this.postMessage({ type: 'closeAskFormPanel', sessionId, foregroundOnly: true });
             this.postMessage({ type: 'closePlanExitPanel', sessionId });
             this.postMessage({ type: 'clearPendingInputs', sessionId });
             wrapper.interruptSession();
-            wrapper.stopAllTasks();
         } catch (error) {
             console.error('Error interrupting session:', error);
         }

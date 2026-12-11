@@ -498,13 +498,13 @@ export class SemaSessionWrapper {
             }
 
             // 中断时 finalize 流式消息，确保 webview 结束流式状态并保留已输出内容
+            // 不清空 pendingTaskUpdates：后台子代理可能正在运行并有待节流刷新的卡片进度
             for (const [, msg] of this.streamingAssistantMap) {
                 msg.content.completed = true;
                 this.sendCompleteUpdate(msg.id, { content: msg.content, reasoning: msg.reasoning });
             }
             this.streamingAssistantMap.clear();
             this.finalizeStreamingTools();
-            this.pendingTaskUpdates.clear();
 
             if (this.messageHistory.length === 0) {
                 return;

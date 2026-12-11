@@ -439,10 +439,12 @@ export class Controller {
     private interrupt(sid: string | undefined): void {
         const entry = sid ? this.sessions.get(sid) : undefined;
         if (!entry) return;
-        this.clearPanels(sid!);
-        // 中断主回合 + 停后台子 agent（D3，对齐 chatWebview:174-175）。
+        // 仅关闭前台交互面板与待处理输入（对齐 chatWebview.interrupt），保留后台子代理弹窗且不调 stopAllTasks，避免误杀后台任务
+        this.postToApp({ type: 'closePermissionPanel', sessionId: sid!, foregroundOnly: true });
+        this.postToApp({ type: 'closeAskFormPanel', sessionId: sid!, foregroundOnly: true });
+        this.postToApp({ type: 'closePlanExitPanel', sessionId: sid! });
+        this.postToApp({ type: 'clearPendingInputs', sessionId: sid! });
         entry.wrapper.interruptSession();
-        void entry.remote.stopAllTasks();
     }
 
     /** 撤销/回退预览（D1，对齐 chatWebview.handleGetForkPreview）：async 往返，按 reqId 回发。 */

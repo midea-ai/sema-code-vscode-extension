@@ -332,7 +332,7 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
                     }
                     break;
                 case 'closePermissionPanel':
-                    setDialogQueue(prev => prev.filter(d => d.type !== 'permission'));
+                    setDialogQueue(prev => prev.filter(d => d.type !== 'permission' || (!!message.foregroundOnly && d.isBackground)));
                     break;
                 case 'askFormRequest':
                     if (message.data) {
@@ -341,7 +341,7 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
                     }
                     break;
                 case 'closeAskFormPanel':
-                    setDialogQueue(prev => prev.filter(d => d.type !== 'askForm'));
+                    setDialogQueue(prev => prev.filter(d => d.type !== 'askForm' || (!!message.foregroundOnly && d.isBackground)));
                     break;
                 case 'planExitRequest':
                     if (message.data) {
@@ -439,6 +439,10 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
                             });
                             return next;
                         });
+                        // 前台子代理在挂着权限/问答弹窗时转后台：同步标记 isBackground，避免后续主对话中断误关
+                        setDialogQueue(prev => prev.some(d => !d.isBackground && d.data?.agentId === message.data.taskId)
+                            ? prev.map(d => d.data?.agentId === message.data.taskId ? { ...d, isBackground: true } : d)
+                            : prev);
                     }
                     break;
                 case 'taskEnd':
@@ -448,6 +452,10 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
                             next.delete(message.data.taskId);
                             return next;
                         });
+                        // 后台子代理结束/被手动停止时清理其残留弹窗
+                        setDialogQueue(prev => prev.some(d => d.data?.agentId === message.data.taskId)
+                            ? prev.filter(d => d.data?.agentId !== message.data.taskId)
+                            : prev);
                     }
                     break;
                 case 'quickchatResponse':
