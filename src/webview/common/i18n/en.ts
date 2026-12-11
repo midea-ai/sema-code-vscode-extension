@@ -230,6 +230,13 @@ export const en: Record<keyof typeof zh, string> = {
     'goal.updatedMinutesAgo': 'Updated {m} min ago',
     'goal.updatedHoursAgo': 'Updated {h} h {m} min ago',
 
+    // ── Background tasks bar (above input box) ──
+    'bgTasks.singleLabel': 'Background task',
+    'bgTasks.runningCount': '{n} background tasks running',
+    'bgTasks.openManager': 'Open background tasks',
+    'bgTasks.stop': 'Stop',
+    'bgTasks.stopAll': 'Stop all',
+
     // ── history ──
     'history.title': 'Session History',
     'history.empty': 'No sessions yet',

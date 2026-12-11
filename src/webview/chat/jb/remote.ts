@@ -57,7 +57,8 @@ export class RemoteSession {
     getFileChanges(): Promise<any> { return this.t.call('getFileChanges', undefined, this.sessionId); }
     getFileDiff(filePath: string): Promise<any> { return this.t.call('getFileDiff', { filePath }, this.sessionId); }
     revertFileChanges(filePaths?: string[]): Promise<any> { return this.t.call('revertFileChanges', { filePaths }, this.sessionId); }
-    // Stop 时停后台子 agent（D3）；fire-and-forget（对齐 VSCode 丢弃返回值）。
+    // 后台任务停止（会话级）；fire-and-forget（对齐 VSCode 丢弃返回值）。
+    stopTask(taskId: string): Promise<any> { return this.t.call('stopTask', { taskId }, this.sessionId); }
     stopAllTasks(): Promise<number> { return this.t.call('stopAllTasks', undefined, this.sessionId); }
     // 子 agent 转后台（D4，会话级）。
     transferAgentToBackground(taskId: string): Promise<{ ok: boolean }> { return this.t.call('transferAgentToBackground', { taskId }, this.sessionId); }

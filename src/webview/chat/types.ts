@@ -140,6 +140,18 @@ export interface GoalInputMark {
     maxRounds: number;
 }
 
+// ─── 运行中后台任务（输入框上方状态条） ──────────────────────────────────────────
+export type BgTaskType = 'RunShell' | 'SubAgent' | 'MCPTool';
+
+export interface BgTaskItem {
+    taskId: string;
+    filepath: string;
+    command?: string;
+    type: BgTaskType;
+    agentType?: string;
+    startTime: number;
+}
+
 export interface Message {
     id: string;
     /** fork 句柄（== 后端 input:processing 的 inputId）；仅本会话内由用户输入创建的消息才有 */

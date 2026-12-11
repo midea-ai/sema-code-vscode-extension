@@ -231,6 +231,13 @@ export const zh = {
     'goal.updatedMinutesAgo': '{m} 分钟前更新',
     'goal.updatedHoursAgo': '{h} 小时 {m} 分钟前更新',
 
+    // ── 后台任务状态条（输入框上方） ──
+    'bgTasks.singleLabel': '后台任务',
+    'bgTasks.runningCount': '{n} 个后台任务运行中',
+    'bgTasks.openManager': '打开后台任务管理',
+    'bgTasks.stop': '停止',
+    'bgTasks.stopAll': '全部停止',
+
     // ── 历史会话页 ──
     'history.title': '历史会话',
     'history.empty': '暂无历史会话',

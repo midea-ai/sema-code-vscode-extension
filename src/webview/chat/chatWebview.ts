@@ -108,6 +108,8 @@ export class ChatWebviewProvider {
                 goalAction: () => this.sessionController.getSessionWrapper(sid!)?.goalAction(msg.action),
                 updateGoal: () => this.sessionController.getSessionWrapper(sid!)?.updateGoal(msg.text),
                 transferAgentToBackground: () => { this.sessionController.getSessionWrapper(sid!)?.transferAgentToBackground(msg.taskId); },
+                stopBgTask: () => { this.sessionController.getSessionWrapper(sid!)?.stopTask(msg.taskId); },
+                stopAllBgTasks: () => { this.sessionController.getSessionWrapper(sid!)?.stopAllTasks(); },
                 // 模型显示是会话级的（来自 core 会话级事件/拉取）；切换 = 本会话 + 全局默认，其他已打开会话不动
                 requestModelInfo: () => this.sessionController.getSessionWrapper(sid!)?.refreshModelInfo(true),
                 switchModel: () => this.switchModel(sid, msg.modelName),

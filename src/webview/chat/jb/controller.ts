@@ -179,6 +179,8 @@ export class Controller {
             case 'branchSession': await this.handleBranchSession(sid, msg.reqId, msg.beforeMessageUuid); break;
             // 子 agent 转后台（D4，会话级）。
             case 'transferAgentToBackground': void this.sessions.get(sid ?? '')?.remote.transferAgentToBackground(msg.taskId); break;
+            case 'stopBgTask': this.sessions.get(sid ?? '')?.wrapper.stopTask(msg.taskId); break;
+            case 'stopAllBgTasks': this.sessions.get(sid ?? '')?.wrapper.stopAllTasks(); break;
             case 'toolPermissionResponse': this.sessions.get(sid ?? '')?.wrapper.respondToToolPermission(msg.response); break;
             case 'askFormResponse': this.sessions.get(sid ?? '')?.wrapper.respondToPickOption(msg.response); break;
             case 'planExitResponse': this.handlePlanExit(sid, msg.response); break;

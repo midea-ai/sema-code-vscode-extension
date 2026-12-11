@@ -528,37 +528,6 @@ html.jb #output-container {
     margin-left: auto;
 }
 
-/* 后台任务运行状态条 */
-.running-tasks-bar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 16px;
-    font-size: var(--chat-font-base);
-    color: var(--chat-text-secondary);
-    cursor: pointer;
-    transition: background 0.15s;
-    border-radius: 4px;
-}
-
-.running-tasks-bar:hover {
-    background: var(--chat-bg-list-hover);
-    color: var(--chat-text-primary);
-}
-
-.running-task-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--chat-text-link);
-    flex-shrink: 0;
-    animation: pulse 1.5s ease-in-out infinite;
-}
-
-.running-task-label {
-    white-space: nowrap;
-}
-
 /* 补充信息信息样式 如文件引用、中断、压缩 */
 /* 与工具行同节奏：外边距 3 + 上下内边距 4，块边缘到文字行盒 7px */
 .supplementary-info {
@@ -984,6 +953,118 @@ html.jb #output-container {
 .goal-bar-btn:hover {
     background-color: var(--chat-bg-hover);
     color: var(--chat-text-primary);
+}
+
+/* 后台任务状态条：输入框上方面板栏（与长期目标条同层同构），单行；点击打开后台任务管理页 */
+.bg-tasks-bar {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px var(--chat-spacing-md) 4px calc(var(--chat-spacing-md) - 4px);
+    border-top: 1px solid var(--chat-border);
+    background-color: var(--chat-bg-primary);
+    font-size: var(--chat-font-base);
+}
+
+.bg-tasks-bar-main {
+    flex: 1;
+    min-width: 0;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 4px;
+    background: transparent;
+    border: none;
+    border-radius: var(--chat-radius-sm);
+    color: inherit;
+    font-size: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.bg-tasks-bar-main:hover {
+    background-color: var(--chat-bg-hover);
+}
+
+.bg-tasks-bar-spinner {
+    color: var(--chat-text-secondary);
+}
+
+.bg-tasks-bar-label {
+    flex-shrink: 0;
+    font-weight: 500;
+    color: var(--chat-text-primary);
+}
+
+.bg-tasks-bar-type-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    color: var(--chat-text-link);
+}
+
+.bg-tasks-bar-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--chat-color-muted);
+}
+
+.bg-tasks-bar-elapsed {
+    flex-shrink: 0;
+    font-size: var(--chat-font-sm);
+    font-variant-numeric: tabular-nums;
+    color: var(--chat-color-muted);
+    opacity: 0.85;
+}
+
+.bg-tasks-bar-stop-btn {
+    width: 22px;
+    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: transparent;
+    border: none;
+    border-radius: var(--chat-radius-sm);
+    color: var(--chat-color-muted);
+    cursor: pointer;
+}
+
+.bg-tasks-bar-stop-btn:hover:not(:disabled) {
+    background-color: var(--chat-color-error-bg);
+    color: var(--chat-color-error);
+}
+
+.bg-tasks-bar-stop-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.bg-tasks-bar-stop-all {
+    height: 22px;
+    padding: 0 6px;
+    flex-shrink: 0;
+    background: transparent;
+    border: none;
+    border-radius: var(--chat-radius-sm);
+    font-size: var(--chat-font-sm);
+    color: var(--chat-color-muted);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.bg-tasks-bar-stop-all:hover:not(:disabled) {
+    background-color: var(--chat-color-error-bg);
+    color: var(--chat-color-error);
+}
+
+.bg-tasks-bar-stop-all:disabled {
+    opacity: 0.4;
+    cursor: default;
 }
 
 /* 目标自动续轮：无气泡本体，只有一行右对齐标签 */

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
-import { FileChange, TokenInfo, AppProps, SelectedFile, TodoItem, Message, AgentMode, PermissionLevel, SessionMeta, ForkPreview, ImageAttachment, VscodeApi, InputSource, GoalState, GoalInputMark } from './types';
+import { FileChange, TokenInfo, AppProps, SelectedFile, TodoItem, Message, AgentMode, PermissionLevel, SessionMeta, ForkPreview, ImageAttachment, VscodeApi, InputSource, GoalState, GoalInputMark, BgTaskItem, BgTaskType } from './types';
 import { streamingStore } from './utils/StreamingStore';
 import InputBox, { InputBoxHandle } from './components/input/InputBox';
 import MessageItem from './MessageItem';
@@ -13,6 +13,7 @@ import { AgentDialogContext, SessionActiveContext, SessionContext } from './Sess
 import FileChangesPanel from './components/panels/FileChangesPanel';
 import TodosPanel from './components/panels/TodosPanel';
 import GoalBar, { GoalBarAction } from './components/panels/GoalBar';
+import BgTasksBar from './components/panels/BgTasksBar';
 import GoalEditDialog from './components/ui/GoalEditDialog';
 import Welcome from './components/panels/Welcome';
 import { setWelcomeTipDismissedId } from './components/panels/WelcomeTip';
@@ -32,8 +33,13 @@ import VizEmbed from './blocks/VizEmbed';
 import TurnNav, { turnNavItems, MIN_TURNS } from './components/TurnNav';
 import { isVizPath } from '../common/viz';
 import { TOOL_NAME_RUN_SHELL, TOOL_NAME_WRITE_FILE, TOOL_NAME_PATCH_FILE } from '../../utils/tool';
-import { TASK_TYPE_SHELL, TASK_TYPE_AGENT, TASK_TYPE_MCP } from '../config/BackgroundTaskConfig';
 import PreviewDialogs from './utils/PreviewDialogs';
+
+const normalizeBgTaskType = (raw: unknown): BgTaskType => {
+    if (raw === 'SubAgent') return 'SubAgent';
+    if (raw === 'MCPTool') return 'MCPTool';
+    return 'RunShell';
+};
 
 interface ChatSessionProps {
     vscode: AppProps['vscode'];
@@ -130,7 +136,7 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
     const [pendingInputs, setPendingInputs] = useState<Array<{ inputId: string; content: string; source?: InputSource; goal?: GoalInputMark; attachments?: ImageAttachment[]; pastes?: PasteAttachment[] }>>([]);
     // 用户输入预测（core input:predict 事件；空串 = 预计不会回复，清除提示）
     const [inputPrediction, setInputPrediction] = useState<string>('');
-    const [runningTasks, setRunningTasks] = useState<Map<string, { taskId: string; filepath: string; type: string; startTime: number }>>(new Map());
+    const [runningTasks, setRunningTasks] = useState<Map<string, BgTaskItem>>(new Map());
     const [openAgentTaskId, setOpenAgentTaskId] = useState<string | null>(null);
 
     const outputContainerRef = useRef<HTMLDivElement>(null);
@@ -434,8 +440,10 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
                             next.set(message.data.taskId, {
                                 taskId: message.data.taskId,
                                 filepath: message.data.filepath,
-                                type: message.data.type,
-                                startTime: Date.now(),
+                                command: message.data.command,
+                                type: normalizeBgTaskType(message.data.type),
+                                agentType: message.data.agentType,
+                                startTime: message.data.startTime || Date.now(),
                             });
                             return next;
                         });
@@ -1115,6 +1123,7 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
         () => (messages && messages.length ? turnNavItems(messages, processingState === 'processing') : []),
         [messages, processingState],
     );
+    const runningTasksList = useMemo(() => Array.from(runningTasks.values()), [runningTasks]);
 
     return (
         <SessionContext.Provider value={sessionId}>
@@ -1137,35 +1146,6 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
                             next_progress={todos.find(t => t.status === 'pending')?.title || ''}
                         />
                     )}
-                    {runningTasks.size > 0 && (() => {
-                        const tasks = Array.from(runningTasks.values());
-                        const bashCount = tasks.filter(t => t.type === TASK_TYPE_SHELL).length;
-                        const agentCount = tasks.filter(t => t.type === TASK_TYPE_AGENT).length;
-                        const mcpCount = tasks.filter(t => t.type === TASK_TYPE_MCP).length;
-                        const activeKinds = [bashCount, agentCount, mcpCount].filter(c => c > 0).length;
-                        let label: string;
-                        if (activeKinds > 1) {
-                            label = `${tasks.length} background tasks`;
-                        } else if (agentCount > 0) {
-                            label = `${agentCount} background agent${agentCount > 1 ? 's' : ''}`;
-                        } else if (mcpCount > 0) {
-                            label = `${mcpCount} background MCP tool${mcpCount > 1 ? 's' : ''}`;
-                        } else {
-                            label = `${bashCount} background bash${bashCount > 1 ? 'es' : ''}`;
-                        }
-                        return (
-                            <div
-                                className="running-tasks-bar"
-                                onClick={() => {
-                                    const latestTaskId = tasks[tasks.length - 1]?.taskId;
-                                    vscode.postMessage({ type: 'openConfig', page: 'task', taskId: latestTaskId });
-                                }}
-                            >
-                                <span className="running-task-dot" />
-                                <span className="running-task-label">{label}</span>
-                            </div>
-                        );
-                    })()}
                     {pendingInputs.map(p => (
                         <UserInputBlock
                             key={p.inputId}
@@ -1271,6 +1251,15 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
                         goal={goal}
                         onAction={(action: GoalBarAction) => vscode.postMessage({ type: 'goalAction', action })}
                         onEdit={() => setGoalEditing(true)}
+                    />
+                )}
+                {/* 后台任务状态条：与长期目标条同层紧贴输入框上方，点击打开后台任务管理页 */}
+                {runningTasksList.length > 0 && (
+                    <BgTasksBar
+                        tasks={runningTasksList}
+                        onOpen={(taskId) => vscode.postMessage({ type: 'openConfig', page: 'task', taskId })}
+                        onStop={(taskId) => vscode.postMessage({ type: 'stopBgTask', taskId })}
+                        onStopAll={() => vscode.postMessage({ type: 'stopAllBgTasks' })}
                     />
                 )}
                 <InputBox
