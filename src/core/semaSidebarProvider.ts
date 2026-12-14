@@ -20,7 +20,6 @@ import { pet } from '../pet/pet-client';
 import { ensurePetRunning, killPet } from '../pet/pet-launcher';
 import { wirePetEvents, setPetSessionState } from '../pet/pet-events';
 import { t } from '../webview/common/i18n/core';
-import { normalizePermissionLevel } from '../webview/config/default/defaultConfig';
 import { GitReviewManager } from '../managers/GitReviewManager';
 import { ReviewRequest, buildReviewInstruction, reviewDisplayText } from '../utils/review';
 
@@ -153,7 +152,7 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
             this.workingDir,
             (m) => console.log('[claw]', m),
             {
-                onSessionAttach: (session) => { void this.attachClawSession(session); },
+                onSessionAttach: (session, permissionLevel) => { void this.attachClawSession(session, permissionLevel); },
                 onSessionDetach: (sessionId) => this.detachClawSession(sessionId),
                 onPermissionResolved: (sessionId) => {
                     this.chatWebviewProvider.postMessage({ type: 'closePermissionPanel', sessionId });
@@ -229,11 +228,6 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
 
     // ─── 会话生命周期 ─────────────────────────────────────────────────────────
 
-    /** 读系统配置里的默认权限档位（扩展端本地字段），缺失或非法回落到 defaultConfig 默认值 */
-    private getDefaultPermissionLevel(): PermissionLevel {
-        return normalizePermissionLevel((this.processWrapper.getSystemConfig() as Record<string, any>).defaultPermissionLevel);
-    }
-
     /**
      * 创建一个新会话。超限或 core 拒绝时向前端发送 sessionCreateFailed。
      */
@@ -250,7 +244,7 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
         }
 
         try {
-            const permissionLevel = this.getDefaultPermissionLevel();
+            const permissionLevel = this.processWrapper.getDefaultPermissionLevel();
             const result = await this.processWrapper.createSession({
                 sessionId: opts.sessionId,
                 agentMode: opts.agentMode,
@@ -413,9 +407,9 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
      * 并存，各自独立订阅同一 session），并发 sessionOpened。activate:false 让 tab 静默
      * 出现而不抢占当前焦点。core 已有的历史会在前端 webviewSessionReady 时补显示。
      */
-    private async attachClawSession(session: SemaSession): Promise<void> {
+    private async attachClawSession(session: SemaSession, permissionLevel: PermissionLevel): Promise<void> {
         if (this.sessions.has(session.sessionId)) return;
-        const wrapper = new SemaSessionWrapper(session, this.sessionCallbacks, 'Agent');
+        const wrapper = new SemaSessionWrapper(session, this.sessionCallbacks, 'Agent', permissionLevel);
         this.sessions.set(wrapper.sessionId, wrapper);
 
         // 复用插件侧历史，让 chat 页打开 claw 会话时能看到之前的对话（与普通会话一致）。

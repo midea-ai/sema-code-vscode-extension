@@ -5,6 +5,7 @@
  * binds or enables claw. Idle users never load it.
  */
 import type { SemaSession } from "sema-core";
+import type { PermissionLevel } from "sema-core/types";
 
 import { createChannel } from "./channels";
 import type { ChannelAdapter, ClawCreds } from "./channels/types";
@@ -28,7 +29,7 @@ export interface ModuleEnableResult {
  * detach 在会话销毁前触发，宿主据此移除 tab。
  */
 export interface ClawSessionHooks {
-  onSessionAttach?: (session: SemaSession) => void;
+  onSessionAttach?: (session: SemaSession, permissionLevel: PermissionLevel) => void;
   onSessionDetach?: (sessionId: string) => void;
   /** 远程应答权限后触发，宿主据此关闭 chat 页对应会话的权限弹窗。 */
   onPermissionResolved?: (sessionId: string) => void;
@@ -61,7 +62,7 @@ export class ClawModule {
     try {
       this.clawSession = await ClawSession.open(this.processWrapper);
       // 让聊天界面以普通 tab 形式显示这个远程会话（与 bridge 发回微信互不干扰）。
-      this.hooks.onSessionAttach?.(this.clawSession.session);
+      this.hooks.onSessionAttach?.(this.clawSession.session, this.clawSession.permissionLevel);
       this.channel = createChannel(creds, this.log);
       this.bridge = new ClawBridge(this.clawSession, this.channel, this.log, () => {
         if (this.clawSession) this.hooks.onPermissionResolved?.(this.clawSession.session.sessionId);

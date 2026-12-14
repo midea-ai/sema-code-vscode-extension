@@ -1,7 +1,8 @@
 /**
  * The single claw agent session: a fixed-id session ('__claw__') multiplexed
  * onto the window's existing SemaCore (via SemaProcessWrapper) — NOT a second
- * SemaCore. Permission level 'Ask' so risky tools still prompt (over WeChat).
+ * SemaCore. Uses the same default permission level as regular sessions
+ * (systemConfig.defaultPermissionLevel, falling back to defaultConfig).
  *
  * /clear and /compact are NOT handled here — they are native sema-core commands
  * routed through processUserInput by the bridge, and core resolves which
@@ -9,6 +10,7 @@
  */
 import type { SemaSession } from "sema-core";
 import type { ToolPermissionResponse } from "sema-core/event";
+import type { PermissionLevel } from "sema-core/types";
 
 import type { SemaProcessWrapper } from "../core/semaProcessWrapper";
 import { CLAW_SESSION_ID } from "./paths";
@@ -17,17 +19,19 @@ export class ClawSession {
   private constructor(
     public readonly session: SemaSession,
     private readonly processWrapper: SemaProcessWrapper,
+    public readonly permissionLevel: PermissionLevel,
   ) {}
 
   static async open(processWrapper: SemaProcessWrapper): Promise<ClawSession> {
+    const permissionLevel = processWrapper.getDefaultPermissionLevel();
     const result = await processWrapper.createSession({
       sessionId: CLAW_SESSION_ID,
-      permissionLevel: "Ask",
+      permissionLevel,
     });
     if (!result.ok) {
       throw new Error(`claw 会话创建失败：${result.error}`);
     }
-    return new ClawSession(result.session, processWrapper);
+    return new ClawSession(result.session, processWrapper, permissionLevel);
   }
 
   processUserInput(text: string): void {

@@ -28,11 +28,13 @@ import {
     HookConfig,
     TaskListItem,
     CronTask,
-    UsageStatsData
+    UsageStatsData,
+    PermissionLevel
 } from 'sema-core/types';
 
 import { SystemConfigManager } from '../managers/SystemConfigManager';
 import { REVIEWER_AGENT } from '../utils/reviewerAgent';
+import { normalizePermissionLevel } from '../webview/config/default/defaultConfig';
 
 /** 进程级事件类型（与 sema-core 的 ProcessEvent 对齐） */
 export type ProcessEventName = 'cron:update' | 'mcp:server:status';
@@ -285,6 +287,11 @@ export class SemaProcessWrapper {
 
     public getSystemConfig(): UpdatableCoreConfig {
         return this.systemConfigManager.getSystemConfig();
+    }
+
+    /** 读系统配置里的默认权限档位（扩展端本地字段），缺失或非法回落到 defaultConfig 默认值 */
+    public getDefaultPermissionLevel(): PermissionLevel {
+        return normalizePermissionLevel((this.getSystemConfig() as Record<string, any>).defaultPermissionLevel);
     }
 
     // ===== 插件市场管理 =====
