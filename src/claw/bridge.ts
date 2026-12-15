@@ -2,9 +2,9 @@
  * The bridge between a WeChat channel and the claw agent session — a headless
  * sibling of SemaSessionWrapper: it subscribes to the same session events but,
  * instead of posting to a webview, relays the main agent's output to WeChat.
- * Each completed main-agent message is sent as its OWN WeChat message (so a
- * turn shaped "text → tool → more text" arrives as separate replies); a send
- * queue keeps their order stable.
+ * Only the final main-agent message of each turn is sent at idle (极简模式),
+ * followed by any permission prompts / errors; a send queue keeps their order
+ * stable.
  *
  * Inbound routing: /cancel → interrupt; y/n → permission answer; everything
  * else (incl. /clear, /compact, which sema-core handles natively) →
@@ -18,7 +18,6 @@ import type {
   MessageCompleteData,
   SessionErrorData,
   StateUpdateData,
-  ToolExecutionCompleteData,
   ToolPermissionRequestData,
 } from "sema-core/event";
 
@@ -27,15 +26,22 @@ import {
   TOOL_NAME_FETCH_URL,
   TOOL_NAME_PATCH_FILE,
   TOOL_NAME_RUN_SHELL,
-  TOOL_NAME_SEARCH_CONTENT,
-  TOOL_NAME_SEARCH_FILES,
   TOOL_NAME_SKILL,
-  TOOL_NAME_VIEW_FILE,
   TOOL_NAME_WRITE_FILE,
 } from "../utils/tool";
-import type { ChannelAdapter, NormalizedMessage, ReplyContext } from "./channels/types";
+import type {
+  AttachmentKind,
+  ChannelAdapter,
+  InboundAttachment,
+  NormalizedMessage,
+  ReplyContext,
+} from "./channels/types";
 import type { ClawSession } from "./session";
-import { loadClawVerbosity } from "./settings";
+import {
+  loadClawAutoClearIdleMinutes,
+  loadClawFileTransferEnabled,
+  loadClawReplyStyle,
+} from "./settings";
 
 const YES_TOKENS = new Set(["y", "yes", "是", "好", "好的", "可以", "允许", "同意", "ok", "嗯"]);
 const NO_TOKENS = new Set(["n", "no", "否", "不", "不行", "拒绝", "不要"]);
@@ -61,14 +67,6 @@ interface BoundListener {
 
 const snippet = (s: string) => (s.length > 60 ? s.slice(0, 60) + "…" : s);
 
-/** 文件路径过长时省略前面、保留靠近文件名的尾部（尽量从路径段边界切），如 `…/claw/bridge.ts`。 */
-function truncatePathHead(p: string, max = 48): string {
-  if (p.length <= max) return p;
-  const tail = p.slice(p.length - max);
-  const slash = tail.indexOf("/");
-  return "…" + (slash >= 0 ? tail.slice(slash) : tail);
-}
-
 export class ClawBridge {
   private pendingPermission: PendingPermission | null = null;
   private activeReplyCtx: ReplyContext | null = null;
@@ -77,10 +75,16 @@ export class ClawBridge {
   private pendingPhoneInput: string | null = null;
   /** 串行发送链：保证一个 turn 内多条回复按生成顺序依次到达手机，不乱序。 */
   private sendChain: Promise<void> = Promise.resolve();
-  /** 连续的只读探查工具（查看文件 / 搜索 / 列目录 / 查找 / 路径探查）先攒着，遇到非只读输出或 turn 结束（idle）时合并成一条中文汇总发出，避免逐条 🔧 刷屏。归桶集合与 webview GroupedToolBlock 的可分组工具保持一致。 */
-  private pendingReads: Array<"文件" | "搜索" | "目录" | "探查"> = [];
-  /** 极简档专用：暂存本 turn 最后一段主代理文字，turn 结束（idle）时只发它（结论）。 */
+  /** 暂存本 turn 最后一段主代理文字，turn 结束（idle）时只发它（结论）。 */
   private lastMainMessage: string | null = null;
+  /** 上次用户输入的时间戳（ms）；用于判断是否超过空闲自动清空阈值。 */
+  private lastInputAt: number | null = null;
+  /** 标记当前正在执行超时静默清空，屏蔽 session:cleared 发往手机的提示。 */
+  private silentClearing = false;
+  /** 当前上下文已注入过的回答风格（null 表示尚未注入）；清空/压缩后重置。 */
+  private injectedReplyStyle: string | null = null;
+  /** 当前上下文是否已注入过「收发图片与文件」工具说明；清空/压缩后重置。 */
+  private fileToolReminderSent = false;
 
   constructor(
     private readonly clawSession: ClawSession,
@@ -100,8 +104,11 @@ export class ClawBridge {
     this.activeReplyCtx = null;
     this.pendingPhoneInput = null;
     this.sendChain = Promise.resolve();
-    this.pendingReads = [];
     this.lastMainMessage = null;
+    this.lastInputAt = null;
+    this.silentClearing = false;
+    this.injectedReplyStyle = null;
+    this.fileToolReminderSent = false;
   }
 
   /**
@@ -129,43 +136,9 @@ export class ClawBridge {
     add<MessageCompleteData>("message:complete", (d) => {
       const isMain = d.agentId === MAIN_AGENT_ID || !d.agentId;
       this.log(`message:complete agent=${d.agentId} main=${isMain} hasTools=${d.hasToolCalls} len=${d.content?.length ?? 0}`);
-      // 每条完整的主代理消息单独即时发送（同一 turn 的多段 → 多条）；子代理输出是内部细节，不外发。
+      // 不逐段发：只暂存最后一段主代理文字，turn 结束（idle）时作为「结论」发出；子代理输出是内部细节，不外发。
       if (isMain && d.content?.trim()) {
-        const content = d.content.trim();
-        // 极简档：不逐段发，只暂存最后一段，turn 结束（idle）时作为「结论」发出。
-        if (loadClawVerbosity() === "minimal") {
-          this.lastMainMessage = content;
-          return;
-        }
-        this.flushReadBatch();
-        this.enqueueSend(content);
-      }
-    });
-
-    add<ToolExecutionCompleteData>("tool:execution:complete", (d) => {
-      const isMain = d.agentId === MAIN_AGENT_ID || !d.agentId;
-      if (!isMain) return; // 子代理内部的工具调用不外发，避免刷屏
-      const level = loadClawVerbosity();
-      // 简单 / 极简：完全不外发工具通知（只保留文字 / 结论）。
-      if (level === "simple" || level === "minimal") return;
-      // 只读探查类（查看文件 / 搜索 / 列目录）：仅「详细」档攒着合并汇总；「中等」档不显示只读信息。
-      const bucket = readToolBucket(d.toolName, (d.title ?? "").trim());
-      if (bucket) {
-        if (level === "detailed") this.pendingReads.push(bucket);
-        return;
-      }
-      // 「中等」档只展示文件编辑与终端工具，其余（skill / mcp / fetch 等）不外发。
-      if (level === "medium" && !isEditOrShellTool(d.toolName)) return;
-      const label = (d.title?.trim() || d.toolName || "").trim();
-      if (!label) return;
-      this.flushReadBatch();
-      // 新建 / 修改文件：直接发文件路径（前面不加任何前缀，过长则省略前面、保留尾部），并带上 +增 -删 行数。
-      if (isFileEditTool(d.toolName)) {
-        const stat = formatDiffStat(d.content);
-        const path = truncatePathHead(label);
-        this.enqueueSend(stat ? `${path} ${stat}` : path);
-      } else {
-        this.enqueueSend(`🔧 ${snippet(label)}`);
+        this.lastMainMessage = d.content.trim();
       }
     });
 
@@ -178,34 +151,37 @@ export class ClawBridge {
         this.pendingPhoneInput = null;
         return;
       }
-      // 电脑端用户发的问题始终回传手机，让两端看到同一段对话 —— 不受详略档位影响。
+      // 电脑端用户发的问题始终回传手机，让两端看到同一段对话，同时刷新活跃计时。
+      this.lastInputAt = Date.now();
       this.log(`echo desktop input -> phone len=${input.length}`);
       this.enqueueSend(`🖥️ ${input}`);
     });
 
     add<StateUpdateData>("state:update", (d) => {
       this.log(`state:update -> ${d.state}`);
-      // turn 结束：把末尾还攒着的只读探查合并发出（之后无后续输出来触发）。
-      if (d.state === "idle") {
-        this.flushReadBatch();
-        // 极简档：此时把暂存的最后一段（结论）发出。lastMainMessage 仅在极简档被赋值。
-        if (this.lastMainMessage) {
-          this.enqueueSend(this.lastMainMessage);
-          this.lastMainMessage = null;
-        }
+      // turn 结束：把暂存的最后一段（结论）发出。
+      if (d.state === "idle" && this.lastMainMessage) {
+        this.enqueueSend(this.lastMainMessage);
+        this.lastMainMessage = null;
       }
     });
 
     add<ToolPermissionRequestData>("tool:permission:request", (d) => {
       this.log(`permission:request tool=${d.toolName} options=${Object.keys(d.options).join("/")}`);
-      this.flushReadBatch();
       this.pendingPermission = { toolId: d.toolId, toolName: d.toolName, options: d.options };
       const what = d.title?.trim() || d.toolName;
       this.enqueueSend(permissionPrompt(d.toolName, what));
     });
 
     add("session:cleared", () => {
-      this.log(`session:cleared`);
+      this.lastInputAt = null;
+      this.injectedReplyStyle = null;
+      this.fileToolReminderSent = false;
+      if (this.silentClearing) {
+        this.log("session:cleared (silent auto-clear)");
+        return;
+      }
+      this.log("session:cleared");
       this.enqueueSend("已清空上下文。");
     });
 
@@ -214,6 +190,9 @@ export class ClawBridge {
       if (d.errMsg && d.errMsg.trim()) {
         this.enqueueSend(`❌ 压缩上下文失败：${d.errMsg}`);
       } else {
+        // 压缩后早期 <system-reminder> 可能被摘要丢弃，重置标记以便下条消息按需补注一次。
+        this.injectedReplyStyle = null;
+        this.fileToolReminderSent = false;
         this.enqueueSend("已压缩上下文。");
       }
     });
@@ -228,7 +207,6 @@ export class ClawBridge {
 
     add<SessionErrorData>("session:error", (d) => {
       this.log(`session:error type=${d.type} msg=${d.error?.message ?? ""}`);
-      this.flushReadBatch();
       this.enqueueSend(`❌ 出错了：${d.error?.message ?? d.type}`);
     });
   }
@@ -252,7 +230,6 @@ export class ClawBridge {
       this.clawSession.interrupt();
       this.pendingPermission = null;
       this.lastMainMessage = null;
-      this.flushReadBatch();
       this.enqueueSend("已取消当前任务。");
       return;
     }
@@ -273,6 +250,7 @@ export class ClawBridge {
           selected,
         });
         this.pendingPermission = null;
+        this.lastInputAt = Date.now();
         // 远程已代为应答 → 关闭 chat 页对应会话的权限弹窗。
         this.onPermissionResolved();
         return; // agent resumes; subsequent message:complete events flush the rest
@@ -283,30 +261,116 @@ export class ClawBridge {
 
     // Normal message → new turn. /clear and /compact are handled by sema-core
     // itself inside processUserInput (it emits session:cleared etc.).
-    // 标记这条是手机来的，使随后的 input:processing 回响不会被再次发回手机。
-    this.pendingPhoneInput = text;
-    this.log(`processUserInput -> agent`);
-    this.clawSession.processUserInput(text);
+    const isNativeSlashCmd = text === "/clear" || text === "/compact";
+    const incomingFiles = msg.attachments ?? [];
+    const transferEnabled =
+      loadClawFileTransferEnabled() && typeof this.channel.sendAttachment === "function";
+
+    if (isNativeSlashCmd) {
+      if (text === "/compact") {
+        this.lastInputAt = Date.now();
+      }
+      // 标记这条是手机来的，使随后的 input:processing 回响不会被再次发回手机。
+      this.pendingPhoneInput = text;
+      this.log(`processUserInput -> agent`);
+      this.clawSession.processUserInput(text);
+      return;
+    }
+
+    const idleMinutes = loadClawAutoClearIdleMinutes();
+    const now = Date.now();
+    if (
+      idleMinutes > 0 &&
+      !this.silentClearing &&
+      this.lastInputAt !== null &&
+      now - this.lastInputAt >= idleMinutes * 60_000
+    ) {
+      await this.clearSilently();
+      if (this.listeners.length === 0) return;
+    }
+    this.lastInputAt = Date.now();
+
+    const replyStyle = loadClawReplyStyle().trim();
+    const shouldInjectStyle = replyStyle.length > 0 && this.injectedReplyStyle !== replyStyle;
+    const shouldInjectFileTool = transferEnabled && !this.fileToolReminderSent;
+
+    const { modelInput, displayText } = buildAttachmentTurnInput(
+      text,
+      incomingFiles,
+      shouldInjectStyle ? replyStyle : null,
+      shouldInjectFileTool,
+    );
+    if (shouldInjectStyle) this.injectedReplyStyle = replyStyle;
+    if (shouldInjectFileTool) this.fileToolReminderSent = true;
+
+    this.pendingPhoneInput = displayText;
+    this.log(
+      `processUserInput -> agent (files=${incomingFiles.length} len=${modelInput.length} style=${shouldInjectStyle} fileTool=${shouldInjectFileTool})`,
+    );
+    this.clawSession.processUserInput(modelInput, displayText);
+  }
+
+  /**
+   * 距离上次输入超过设定时长时，在发送新消息前先静默执行 /clear：
+   * - 不回显 /clear、不向手机发送「已清空上下文。」提示；
+   * - 等 session:cleared 触发并让出一个 tick，确保 sema-core 完成 clearAllState() 后再继续。
+   */
+  private clearSilently(): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const s = this.clawSession.session;
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        s.off("session:cleared", onCleared);
+        this.silentClearing = false;
+        resolve();
+      };
+      const onCleared = () => {
+        setTimeout(finish, 0);
+      };
+      const timer = setTimeout(finish, 3000);
+      this.silentClearing = true;
+      this.lastInputAt = null;
+      this.pendingPhoneInput = "/clear";
+      s.on("session:cleared", onCleared);
+      this.log("auto-clear triggered (idle timeout)");
+      this.clawSession.processUserInput("/clear");
+    });
+  }
+
+  /**
+   * 供内置 `claw-file` MCP 工具调用：复用活跃 replyCtx 与串行 sendChain，
+   * 保证图片/文件与文字回复按生成顺序发出，并把真实发送成败回传给 Agent。
+   */
+  sendAttachmentFromTool(params: {
+    filePath: string;
+    kind: AttachmentKind;
+    fileName: string;
+  }): Promise<void> {
+    const replyCtx = this.activeReplyCtx;
+    if (!replyCtx) {
+      return Promise.reject(new Error("当前没有活跃的远程会话上下文，请先在远程聊天发送一条消息以激活会话。"));
+    }
+    const sendAttachment = this.channel.sendAttachment?.bind(this.channel);
+    if (!sendAttachment) {
+      return Promise.reject(new Error("当前远程渠道暂不支持发送图片或文件。"));
+    }
+    const task = this.sendChain.then(() =>
+      sendAttachment({
+        filePath: params.filePath,
+        kind: params.kind,
+        fileName: params.fileName,
+        replyCtx,
+      }),
+    );
+    // 失败只拒绝给当前 MCP 调用方，不污染后续文字消息的发送队列。
+    this.sendChain = task.catch(() => undefined);
+    return task;
   }
 
   // --- outbound --------------------------------------------------------------
-
-  /** 把攒下的只读探查工具合并成一条中文汇总发出（无则跳过），只报各类总数、不列明细。 */
-  private flushReadBatch(): void {
-    if (this.pendingReads.length === 0) return;
-    const reads = this.pendingReads;
-    this.pendingReads = [];
-    const files = reads.filter((b) => b === "文件").length;
-    const searches = reads.filter((b) => b === "搜索").length;
-    const dirs = reads.filter((b) => b === "目录").length;
-    const probes = reads.filter((b) => b === "探查").length;
-    const parts: string[] = [];
-    if (files) parts.push(`读取 ${files} 个文件`);
-    if (searches) parts.push(`搜索 ${searches} 次`);
-    if (dirs) parts.push(`列出 ${dirs} 个目录`);
-    if (probes) parts.push(`探查 ${probes} 次`);
-    this.enqueueSend(`🔍 ${parts.join("、")}`);
-  }
 
   /** 按调用顺序串行发送，避免一个 turn 的多条回复在网络上乱序到达。 */
   private enqueueSend(text: string): void {
@@ -324,91 +388,6 @@ export class ClawBridge {
       this.log(`channel.send failed: ${String(e)}`);
     }
   }
-}
-
-/**
- * 只读探查类工具归桶，与 webview groupMessages 的可分组工具集合一一对应：
- * 查看文件 → 文件、搜索 → 搜索、ls 列目录 → 目录、find/pwd/探查型 shell → 探查；
- * 其余（写文件 / 其它终端命令等）返回 null，照常单条展示。
- */
-function readToolBucket(toolName: string, title: string): "文件" | "搜索" | "目录" | "探查" | null {
-  if (toolName === TOOL_NAME_VIEW_FILE) return "文件";
-  if (toolName === TOOL_NAME_SEARCH_FILES || toolName === TOOL_NAME_SEARCH_CONTENT) return "搜索";
-  if (toolName === TOOL_NAME_RUN_SHELL) {
-    if (isLsCommand(title)) return "目录";
-    if (isFindCommand(title) || isPwdCommand(title) || isExploratoryCommand(title)) return "探查";
-  }
-  return null;
-}
-
-/** 文件编辑类工具：新建 / 修改文件 / 改 notebook。 */
-function isFileEditTool(toolName: string): boolean {
-  return (
-    toolName === TOOL_NAME_WRITE_FILE ||
-    toolName === TOOL_NAME_PATCH_FILE ||
-    toolName === TOOL_NAME_EDIT_NOTEBOOK
-  );
-}
-
-/** 「中等」档放行的工具：文件编辑与终端命令。 */
-function isEditOrShellTool(toolName: string): boolean {
-  return isFileEditTool(toolName) || toolName === TOOL_NAME_RUN_SHELL;
-}
-
-/**
- * 从工具的 diff content 统计 +增 -删 行数，格式如 "+12 -2" / "+12" / ""（无变更或非 diff 结构）。
- * 与 webview 的 countDiffChanges 同源：type 为 "new" 时用 hunk.newLines，否则按行首 +/- 计数。
- */
-function formatDiffStat(content: unknown): string {
-  if (!content || typeof content !== "object") return "";
-  const c = content as { type?: string; patch?: Array<{ newLines?: number; lines?: string[] }> };
-  if (!Array.isArray(c.patch)) return "";
-  let added = 0;
-  let removed = 0;
-  if (c.type === "new") {
-    for (const h of c.patch) added += h.newLines ?? 0;
-  } else {
-    for (const h of c.patch) {
-      for (const line of h.lines ?? []) {
-        if (line.startsWith("+")) added++;
-        else if (line.startsWith("-")) removed++;
-      }
-    }
-  }
-  const parts: string[] = [];
-  if (added > 0) parts.push(`+${added}`);
-  if (removed > 0) parts.push(`-${removed}`);
-  return parts.join(" ");
-}
-
-// 以下 shell 探查判定与 webview groupMessages.ts 中的同名谓词保持一致，
-// 确保「发往手机的读查组」与页面 GroupedToolBlock 的可分组工具集合不漏、不错位。
-
-/** title 形如 `cd a && cd b && ls foo`：跳过开头的 cd 段后剩余命令以 ls 开头即视为列目录。 */
-function isLsCommand(title: string): boolean {
-  const segs = title.trim().split(/\s+&&\s+/).map((s) => s.trim()).filter(Boolean);
-  let i = 0;
-  while (i < segs.length - 1 && /^cd(?:\s|$)/.test(segs[i])) i++;
-  return /^ls(?:\s|$)/.test(segs[i] ?? "");
-}
-
-/** find 查找（排除带 -delete/-exec 等副作用的破坏性用法）。 */
-function isFindCommand(title: string): boolean {
-  const c = title.trim();
-  if (!/^find(?:\s|$)/.test(c)) return false;
-  return !/(?:^|\s)-(?:delete|exec|execdir|ok|okdir)(?:\s|$)/.test(c);
-}
-
-/** pwd 打印工作目录（仅允许 -L/-P 选项）。 */
-function isPwdCommand(title: string): boolean {
-  return /^pwd(?:\s+-(?:L|P))*\s*$/.test(title.trim());
-}
-
-/** 由 && 串起的多段命令，且每段都是 ls / find / pwd —— 纯探查链。 */
-function isExploratoryCommand(title: string): boolean {
-  const segs = title.trim().split(/\s+&&\s+/).map((s) => s.trim()).filter(Boolean);
-  if (segs.length < 2) return false;
-  return segs.every((s) => isLsCommand(s) || isFindCommand(s) || isPwdCommand(s));
 }
 
 /** 按工具类型给出区分化的权限询问文案（文件编辑 / 终端 / Skill / MCP / Fetch / 其它）。 */
@@ -440,4 +419,44 @@ function pickKey(options: Record<string, string>, preferred: string[]): string {
     if (k in options) return k;
   }
   return Object.keys(options)[0] ?? "agree";
+}
+
+/**
+ * 组装带文件引用 / 远程发送指引的输入：
+ * - 远程收到的图片与文件已落盘在 `<项目>/.sema/claw/`，不再转成 InputImageAttachment
+ *   （避免在 `~/.sema/attachments/` 重复存一份且附件无法退场），而是以 `@"<文件路径>"`
+ *   文本引用传入，由 sema-core 的文件引用机制（ViewFile）按需注入并正常参与上下文退场；
+ * - displayText 作为 originalInput，VS Code 聊天气泡也会把 `@"<文件路径>"` 渲染成可点击文件芯片。
+ */
+function buildAttachmentTurnInput(
+  text: string,
+  incomingFiles: InboundAttachment[],
+  replyStyleToInject: string | null,
+  includeFileToolReminder: boolean,
+): { modelInput: string; displayText: string } {
+  const fileRefs = incomingFiles.map((item) => `@"${item.filePath}"`).join(" ");
+
+  const displayText = fileRefs
+    ? (text ? `${text} ${fileRefs}` : fileRefs)
+    : text;
+
+  const reminderLines: string[] = [];
+  if (replyStyleToInject) {
+    reminderLines.push(replyStyleToInject);
+  }
+  if (includeFileToolReminder) {
+    reminderLines.push(
+      '若用户要求发送图片或文件，必须调用 MCP 工具 `mcp__claw-file__send_file`（传入本地文件绝对路径）发送，不要只回复文字或文件路径。若当前工具列表中没有该工具，先调用 `load_tools` 加载 `["mcp__claw-file__send_file"]` 再调用。',
+    );
+  }
+
+  const basePrompt = fileRefs
+    ? (text ? `${text} ${fileRefs}` : `${fileRefs} 请查看并分析我发送的文件或图片。`)
+    : text;
+  const modelInput =
+    reminderLines.length > 0
+      ? `${basePrompt}\n\n<system-reminder>\n${reminderLines.join("\n")}\n</system-reminder>`
+      : basePrompt;
+
+  return { modelInput, displayText };
 }

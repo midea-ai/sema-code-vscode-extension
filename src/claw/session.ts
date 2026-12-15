@@ -34,8 +34,8 @@ export class ClawSession {
     return new ClawSession(result.session, processWrapper, permissionLevel);
   }
 
-  processUserInput(text: string): void {
-    this.session.processUserInput(text);
+  processUserInput(text: string, originalInput?: string): void {
+    this.session.processUserInput(text, originalInput);
   }
 
   interrupt(): void {

@@ -8,10 +8,13 @@ import type { SemaSession } from "sema-core";
 import type { PermissionLevel } from "sema-core/types";
 
 import { createChannel } from "./channels";
+import { FEISHU_MAX_FILE_BYTES } from "./channels/feishu/adapter";
 import type { ChannelAdapter, ClawCreds } from "./channels/types";
 import { ClawBridge } from "./bridge";
+import { ClawFileMcp } from "./file-mcp";
 import { OwnerLock } from "./owner-lock";
 import { ClawSession } from "./session";
+import { loadClawFileTransferEnabled } from "./settings";
 import type { SemaProcessWrapper } from "../core/semaProcessWrapper";
 
 export { startBind, waitBind } from "./channels/wechat/qr";
@@ -40,6 +43,8 @@ export class ClawModule {
   private clawSession?: ClawSession;
   private bridge?: ClawBridge;
   private channel?: ChannelAdapter;
+  private fileMcp?: ClawFileMcp;
+  private creds?: ClawCreds;
   private running = false;
 
   constructor(
@@ -60,14 +65,17 @@ export class ClawModule {
     }
 
     try {
+      this.creds = creds;
       this.clawSession = await ClawSession.open(this.processWrapper);
       // 让聊天界面以普通 tab 形式显示这个远程会话（与 bridge 发回微信互不干扰）。
       this.hooks.onSessionAttach?.(this.clawSession.session, this.clawSession.permissionLevel);
-      this.channel = createChannel(creds, this.log);
+      this.channel = createChannel(creds, this.workingDir, this.log);
       this.bridge = new ClawBridge(this.clawSession, this.channel, this.log, () => {
         if (this.clawSession) this.hooks.onPermissionResolved?.(this.clawSession.session.sessionId);
       });
       this.bridge.start();
+      // 先就绪内置 claw-file MCP，再启动远端消息接收，避免开启瞬间拉到离线消息时工具尚未注册。
+      await this.syncFileMcp();
       await this.channel.start((m) => {
         this.bridge!.onInbound(m).catch((e) => this.log(`onInbound error: ${String(e)}`));
       });
@@ -86,12 +94,42 @@ export class ClawModule {
     this.running = false;
   }
 
+  /** 运行中切换「图片与文件收发」开关时实时启停内置 claw-file MCP。 */
+  async syncFileMcp(): Promise<void> {
+    const shouldRun =
+      typeof this.channel?.sendAttachment === "function" && loadClawFileTransferEnabled();
+    if (shouldRun) {
+      if (!this.fileMcp && this.bridge) {
+        const bridge = this.bridge;
+        const maxFileBytes =
+          this.creds?.platform === "feishu" ? FEISHU_MAX_FILE_BYTES : undefined;
+        this.fileMcp = new ClawFileMcp(
+          this.processWrapper,
+          this.workingDir,
+          (req) => bridge.sendAttachmentFromTool(req),
+          this.log,
+          maxFileBytes,
+        );
+      }
+      await this.fileMcp?.start();
+    } else if (this.fileMcp) {
+      await this.fileMcp.stop();
+      this.fileMcp = undefined;
+    }
+  }
+
   /** 转发"电脑端已应答权限"给 bridge：清待确认状态并回传结果给手机。 */
   onDesktopPermissionAnswered(selected?: string): void {
     this.bridge?.onDesktopPermissionAnswered(selected);
   }
 
   private async teardown(): Promise<void> {
+    try {
+      await this.fileMcp?.stop();
+    } catch (e) {
+      this.log(`fileMcp.stop error: ${String(e)}`);
+    }
+    this.fileMcp = undefined;
     try {
       await this.channel?.stop();
     } catch (e) {
@@ -105,5 +143,6 @@ export class ClawModule {
     this.channel = undefined;
     this.bridge = undefined;
     this.clawSession = undefined;
+    this.creds = undefined;
   }
 }

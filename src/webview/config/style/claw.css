@@ -1,0 +1,1084 @@
+/* Claw 远程配置页专用样式：未绑定 / 扫码中 / 待开启 / 运行中四态卡片与通用设置 */
+
+.claw-config {
+    gap: 20px;
+}
+
+/* ===== 页头：标题 + Beta 徽章，右侧信息提示图标 ===== */
+.claw-page-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.claw-page-title-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.claw-beta-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    color: var(--vscode-descriptionForeground);
+    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 10%, transparent);
+    user-select: none;
+}
+
+.claw-head-info {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    color: var(--vscode-descriptionForeground);
+    cursor: help;
+    flex-shrink: 0;
+    transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.claw-head-info:hover {
+    color: var(--vscode-foreground);
+    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 8%, transparent);
+}
+
+/* ===== 渠道卡片列表 ===== */
+.claw-channel-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.claw-card {
+    background: var(--s-card-bg);
+    border: 1px solid var(--s-card-border);
+    border-radius: 12px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.claw-card:hover {
+    border-color: color-mix(in srgb, var(--vscode-foreground, #ccc) 22%, transparent);
+}
+
+.claw-card.is-locked {
+    opacity: 0.72;
+}
+
+.claw-card-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 18px 20px;
+}
+
+.claw-card-header.is-compact {
+    padding: 16px 20px;
+}
+
+/* 品牌方形圆角图标 */
+.claw-brand-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    flex-shrink: 0;
+}
+
+.claw-brand-icon.wechat {
+    background: #07c160;
+    color: #ffffff;
+}
+
+.claw-brand-icon.feishu {
+    background: #ffffff;
+    border: 1px solid color-mix(in srgb, var(--vscode-foreground, #ccc) 12%, transparent);
+}
+
+.claw-card-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    flex: 1;
+    min-width: 0;
+}
+
+.claw-card-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.claw-card-name {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--vscode-foreground);
+}
+
+.claw-card-desc {
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--vscode-descriptionForeground);
+}
+
+/* 绿色柔和标签：推荐 / ✓ 已绑定 */
+.claw-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1;
+    flex-shrink: 0;
+    user-select: none;
+}
+
+.claw-badge-success {
+    background: color-mix(in srgb, var(--s-color-success, #10b981) 15%, transparent);
+    color: var(--s-color-success, #10b981);
+}
+
+/* ===== 卡片右侧按钮（显式覆盖 styles.css 全局 button[type="button"] 规则） ===== */
+.claw-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+button[type="button"].claw-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 36px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 8px;
+    background: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: none;
+    transform: none;
+    transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+button[type="button"].claw-btn-primary:hover:not(:disabled) {
+    background: var(--vscode-button-hoverBackground);
+    box-shadow: none;
+    transform: none;
+}
+
+button[type="button"].claw-btn-primary:active:not(:disabled) {
+    transform: none;
+    box-shadow: none;
+}
+
+button[type="button"].claw-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 16px;
+    border: 1px solid var(--s-card-border);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 7%, transparent);
+    color: var(--vscode-foreground);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: none;
+    transform: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+button[type="button"].claw-btn-secondary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 13%, transparent);
+    border-color: color-mix(in srgb, var(--vscode-foreground, #ccc) 22%, transparent);
+    box-shadow: none;
+    transform: none;
+}
+
+button[type="button"].claw-btn-secondary:active:not(:disabled) {
+    transform: none;
+    box-shadow: none;
+}
+
+button[type="button"].claw-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--vscode-descriptionForeground);
+    cursor: pointer;
+    box-shadow: none;
+    transform: none;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+button[type="button"].claw-icon-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 10%, transparent);
+    color: var(--vscode-foreground);
+    box-shadow: none;
+    transform: none;
+}
+
+button[type="button"].claw-icon-btn:active:not(:disabled) {
+    transform: none;
+    box-shadow: none;
+}
+
+/* 卡片内部分隔线（左右缩进与 header 对齐） */
+.claw-card-divider {
+    height: 1px;
+    margin: 0 20px;
+    background: var(--s-card-border);
+    opacity: 0.7;
+}
+
+/* ===== 扫码中面板 ===== */
+.claw-qr-body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 32px;
+    padding: 24px 24px 28px;
+}
+
+.claw-qr-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 176px;
+    height: 176px;
+    padding: 12px;
+    flex-shrink: 0;
+    background: #ffffff;
+    border-radius: 14px;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.14);
+    overflow: hidden;
+}
+
+.claw-qr-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: 4px;
+    transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+.claw-qr-img.is-expired {
+    opacity: 0.16;
+    filter: blur(1.5px);
+}
+
+.claw-qr-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    height: 100%;
+    color: #555;
+    font-size: 12px;
+    text-align: center;
+}
+
+.claw-qr-spinner {
+    width: 24px;
+    height: 24px;
+    border: 2px solid rgba(0, 0, 0, 0.12);
+    border-top-color: #07c160;
+    border-radius: 50%;
+    animation: claw-spin 0.8s linear infinite;
+}
+
+@keyframes claw-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.claw-qr-expired-mask {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px;
+    background: rgba(255, 255, 255, 0.78);
+    color: #1f2937;
+    font-size: 12.5px;
+    font-weight: 500;
+    text-align: center;
+}
+
+button[type="button"].claw-qr-mask-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 6px;
+    background: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    box-shadow: none;
+    transform: none;
+}
+
+button[type="button"].claw-qr-mask-btn:hover:not(:disabled),
+button[type="button"].claw-qr-mask-btn:active:not(:disabled) {
+    background: var(--vscode-button-hoverBackground);
+    box-shadow: none;
+    transform: none;
+}
+
+.claw-qr-guide {
+    display: flex;
+    flex-direction: column;
+    min-width: 210px;
+}
+
+.claw-qr-guide-title {
+    margin: 0 0 14px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--vscode-foreground);
+}
+
+.claw-qr-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.claw-qr-step {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--vscode-descriptionForeground);
+}
+
+.claw-qr-step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    font-size: 11px;
+    font-weight: 600;
+    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 10%, transparent);
+    color: var(--vscode-descriptionForeground);
+}
+
+.claw-qr-footer {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 16px;
+}
+
+.claw-qr-status {
+    font-size: 12.5px;
+    color: var(--vscode-descriptionForeground);
+    opacity: 0.85;
+}
+
+.claw-qr-status.is-warning {
+    color: var(--s-color-warning, #f59e0b);
+    opacity: 1;
+}
+
+button[type="button"].claw-qr-refresh-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 4px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--vscode-textLink-foreground, #3b82f6);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    box-shadow: none;
+    transform: none;
+    transition: opacity 0.15s ease;
+}
+
+button[type="button"].claw-qr-refresh-btn:hover:not(:disabled),
+button[type="button"].claw-qr-refresh-btn:active:not(:disabled) {
+    background: transparent;
+    opacity: 0.82;
+    box-shadow: none;
+    transform: none;
+}
+
+.claw-spin {
+    animation: claw-spin 0.8s linear infinite;
+}
+
+.claw-verify-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.claw-verify-row input {
+    flex: 1;
+    min-width: 150px;
+    height: 32px;
+    padding: 4px 10px;
+    font-size: 12.5px;
+}
+
+button[type="button"].claw-btn-sm {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 12.5px;
+}
+
+/* ===== 已绑定态：右上角更多菜单 ===== */
+.claw-more-wrapper {
+    position: relative;
+}
+
+.claw-more-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 120px;
+    padding: 4px;
+    background: var(--vscode-menu-background, var(--vscode-sideBar-background));
+    border: 1px solid var(--s-card-border);
+    border-radius: 8px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+    z-index: 50;
+}
+
+button[type="button"].claw-more-item {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    padding: 7px 10px;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--vscode-foreground);
+    font-size: 12.5px;
+    font-weight: 400;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: none;
+    transform: none;
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+button[type="button"].claw-more-item.danger {
+    color: var(--s-color-danger, #ef4444);
+}
+
+button[type="button"].claw-more-item:hover:not(:disabled),
+button[type="button"].claw-more-item:active:not(:disabled) {
+    background: var(--vscode-list-hoverBackground);
+    box-shadow: none;
+    transform: none;
+}
+
+button[type="button"].claw-more-item.danger:hover:not(:disabled) {
+    background: var(--s-color-danger-bg, rgba(239, 68, 68, 0.12));
+    color: var(--s-color-danger, #ef4444);
+}
+
+button[type="button"].claw-more-item:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+/* ===== 已绑定态：功能开关行（待开启 / 运行中） ===== */
+.claw-feature-list {
+    display: flex;
+    flex-direction: column;
+    padding: 6px 20px 10px;
+}
+
+.claw-feature-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 0;
+    padding: 12px 0;
+    cursor: pointer;
+    user-select: none;
+    transition: opacity 0.18s ease;
+}
+
+.claw-feature-row.is-disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.claw-feature-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.claw-feature-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    color: var(--vscode-descriptionForeground);
+    flex-shrink: 0;
+}
+
+.claw-feature-label {
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--vscode-foreground);
+}
+
+.claw-feature-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+}
+
+/* 运行状态圆点 + 文案 */
+.claw-status-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.claw-status-indicator.is-idle {
+    color: var(--vscode-descriptionForeground);
+}
+
+.claw-status-indicator.is-running {
+    color: var(--s-color-success, #10b981);
+}
+
+.claw-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.claw-status-indicator.is-idle .claw-status-dot {
+    background: var(--vscode-descriptionForeground);
+    opacity: 0.7;
+}
+
+.claw-status-indicator.is-running .claw-status-dot {
+    background: #22c55e;
+    box-shadow: 0 0 6px rgba(34, 197, 94, 0.55);
+}
+
+/* Claw 开关（圆润现代胶囊尺寸） */
+.claw-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 38px;
+    height: 22px;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.claw-switch input {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+}
+
+.claw-switch-track {
+    position: relative;
+    width: 38px;
+    height: 22px;
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 22%, transparent);
+    transition: background-color 0.2s ease, opacity 0.2s ease;
+}
+
+.claw-switch-track::before {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+    transition: transform 0.2s ease;
+}
+
+.claw-switch input:checked + .claw-switch-track {
+    background: var(--s-switch-active-bg, #2e83d2);
+}
+
+.claw-switch input:checked + .claw-switch-track::before {
+    transform: translateX(16px);
+}
+
+.claw-switch input:disabled + .claw-switch-track {
+    cursor: not-allowed;
+}
+
+.claw-switch.is-busy input:disabled + .claw-switch-track {
+    cursor: progress;
+    opacity: 0.65;
+}
+
+/* 行内错误 / 窗口占用提示 */
+.claw-inline-alerts {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 20px 16px;
+}
+
+.claw-alert-danger {
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: var(--s-color-danger-bg, rgba(239, 68, 68, 0.1));
+    border: 1px solid var(--s-color-danger-border, rgba(239, 68, 68, 0.3));
+    color: var(--s-color-danger, #ef4444);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+/* ===== 通用设置区块 ===== */
+.claw-general-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 4px;
+}
+
+.claw-section-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--vscode-foreground);
+}
+
+.claw-setting-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 20px;
+}
+
+.claw-setting-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    flex-shrink: 0;
+    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 7%, transparent);
+    color: var(--vscode-descriptionForeground);
+}
+
+.claw-setting-text {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    flex: 1;
+    min-width: 0;
+}
+
+.claw-setting-title {
+    margin-bottom: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--vscode-foreground);
+    line-height: 1.35;
+}
+
+.claw-setting-desc {
+    font-size: 12.5px;
+    color: var(--vscode-descriptionForeground);
+    line-height: 1.45;
+}
+
+.claw-idle-select {
+    width: 112px;
+    flex-shrink: 0;
+}
+
+.claw-idle-select button[type="button"].icon-select {
+    height: 34px;
+    padding: 0 30px 0 12px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    background-position: right 10px center;
+}
+
+.claw-idle-select .icon-select-item {
+    padding: 6px 12px;
+    font-size: 12.5px;
+}
+
+/* 通用设置：回答风格输入框块 */
+.claw-style-block {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px 20px 20px;
+}
+
+.claw-style-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.claw-style-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.claw-style-input-wrap {
+    position: relative;
+    border: 1px solid var(--s-input-border);
+    border-radius: 10px;
+    background: var(--vscode-input-background);
+    transition: border-color 0.15s ease;
+}
+
+.claw-style-input-wrap:focus-within {
+    border-color: var(--vscode-focusBorder);
+}
+
+.claw-style-textarea {
+    display: block;
+    width: 100%;
+    padding: 14px 16px 32px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--vscode-input-foreground);
+    font-family: inherit;
+    font-size: 13.5px;
+    line-height: 1.6;
+    resize: none;
+    min-height: 92px;
+}
+
+.claw-style-textarea::placeholder {
+    color: var(--vscode-input-placeholderForeground);
+}
+
+.claw-style-textarea:focus {
+    outline: none;
+}
+
+.claw-style-counter {
+    position: absolute;
+    right: 14px;
+    bottom: 10px;
+    font-size: 12px;
+    line-height: 1;
+    color: var(--vscode-descriptionForeground);
+    opacity: 0.85;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    user-select: none;
+}
+
+.claw-style-counter.is-warn {
+    color: var(--s-color-danger, #ef4444);
+    opacity: 1;
+}
+
+.claw-style-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 36px;
+}
+
+.claw-save-feedback {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    flex: 1;
+}
+
+.claw-save-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    line-height: 1.4;
+    user-select: none;
+}
+
+.claw-save-status.is-success {
+    color: var(--s-color-success, #22c55e);
+}
+
+.claw-save-status.is-error {
+    color: var(--s-color-danger, #ef4444);
+    user-select: text;
+}
+
+.claw-save-status-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.claw-style-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+button[type="button"].claw-cancel-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 36px;
+    padding: 0 14px;
+    border: 1px solid var(--s-card-border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--vscode-foreground);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: none;
+    transform: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+button[type="button"].claw-cancel-btn:hover:not(:disabled),
+button[type="button"].claw-cancel-btn:active:not(:disabled) {
+    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 9%, transparent);
+    border-color: color-mix(in srgb, var(--vscode-foreground, #ccc) 20%, transparent);
+    box-shadow: none;
+    transform: none;
+}
+
+button[type="button"].claw-save-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 36px;
+    padding: 0 18px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: none;
+    transform: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+button[type="button"].claw-save-btn:hover:not(:disabled),
+button[type="button"].claw-save-btn:active:not(:disabled) {
+    background: var(--vscode-button-hoverBackground);
+    box-shadow: none;
+    transform: none;
+}
+
+button[type="button"].claw-save-btn:disabled {
+    opacity: 1;
+    cursor: default;
+    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 9%, transparent);
+    border-color: var(--s-card-border);
+    color: var(--vscode-descriptionForeground);
+}
+
+/* ===== 连接飞书弹窗 ===== */
+.section-modal.claw-feishu-modal {
+    max-width: 480px;
+    padding: 24px 24px 22px;
+    border-radius: 14px;
+    overflow: auto;
+}
+
+.claw-feishu-modal-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.claw-feishu-modal-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--vscode-foreground);
+}
+
+button[type="button"].claw-feishu-help-link {
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--vscode-textLink-foreground, #3b82f6);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.3;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: none;
+    transform: none;
+    transition: opacity 0.15s ease;
+}
+
+button[type="button"].claw-feishu-help-link:hover,
+button[type="button"].claw-feishu-help-link:active {
+    background: transparent;
+    color: var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground, #3b82f6));
+    text-decoration: underline;
+    opacity: 0.88;
+    box-shadow: none;
+    transform: none;
+}
+
+.claw-feishu-modal-desc {
+    margin: 10px 0 20px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--vscode-descriptionForeground);
+}
+
+.claw-feishu-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.claw-feishu-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.claw-feishu-field label {
+    margin-bottom: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--vscode-foreground);
+}
+
+.claw-feishu-field input {
+    height: 40px;
+    padding: 0 12px;
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+.claw-feishu-field .input-group input {
+    padding-right: 40px;
+}
+
+.claw-feishu-modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 24px;
+}
+
+/* ===== 窄屏响应式 ===== */
+@media (max-width: 560px) {
+    .claw-card-header {
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    .claw-qr-body {
+        flex-direction: column;
+        gap: 20px;
+        padding: 20px 16px 24px;
+    }
+
+    .claw-qr-guide {
+        align-items: center;
+        text-align: left;
+    }
+
+    .claw-setting-card {
+        flex-wrap: wrap;
+    }
+}

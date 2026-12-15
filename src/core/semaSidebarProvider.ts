@@ -159,6 +159,7 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
                 },
             },
         );
+        void this.clawCoordinator.cleanupStaleFileMcp();
         this.configWebviewProvider = new ConfigWebviewProvider(this.processWrapper, this.fileOperationManager, this.clawCoordinator);
         this.configWebviewProvider.setOnModelOrderChanged(() => void this.pushModelOrder());
         this.configWebviewProvider.setOnSystemConfigChanged((key, value) => {
@@ -883,7 +884,7 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
         this.saveSessionTimers.set(sessionId, timer);
     }
 
-    public dispose(): void {
+    public async dispose(): Promise<void> {
         for (const timer of this.saveSessionTimers.values()) {
             clearTimeout(timer);
         }
@@ -899,8 +900,17 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
             wrapper.dispose();
         }
         this.sessions.clear();
-        // 释放 claw（仅当曾开启才有副作用：释放锁 + 停轮询 + dispose claw 会话）。
-        void this.clawCoordinator.dispose();
-        void this.processWrapper.dispose();
+        // 先等 claw 完整停机（注销 claw-file MCP、关回环 HTTP、停长连接/轮询、释放 owner.lock），
+        // 再销毁 processWrapper，避免 removeMCPServer 时 semaCore 已退出导致 .mcp.json 残留。
+        try {
+            await this.clawCoordinator.dispose();
+        } catch (err) {
+            console.error('[claw] dispose failed:', err);
+        }
+        try {
+            await this.processWrapper.dispose();
+        } catch (err) {
+            console.error('[sema] processWrapper dispose failed:', err);
+        }
     }
 }

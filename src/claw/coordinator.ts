@@ -15,17 +15,31 @@ import {
   saveFeishuCredentials,
   type ClawPlatform,
 } from "./credentials-store";
-import { loadClawVerbosity, saveClawVerbosity, type ClawVerbosity } from "./settings";
+import { peekOwnerLock } from "./owner-lock";
+import {
+  loadClawAutoClearIdleMinutes,
+  loadClawFileTransferEnabled,
+  loadClawReplyStyle,
+  saveClawAutoClearIdleMinutes,
+  saveClawFileTransferEnabled,
+  saveClawReplyStyle,
+} from "./settings";
 import type { ClawModule, ClawSessionHooks } from "./index";
 import type { SemaProcessWrapper } from "../core/semaProcessWrapper";
+
+const CLAW_FILE_MCP_NAME = "claw-file";
 
 export interface ClawStatus {
   bound: boolean;
   enabled: boolean;
   /** 当前绑定的远程平台（微信 / 飞书，二选一）；未绑定为 null。 */
   platform: ClawPlatform | null;
-  /** 信息显示详略档位（发回手机端的内容多少）。 */
-  verbosity: ClawVerbosity;
+  /** 是否允许远程收发图片与文件（默认关闭）。 */
+  fileTransferEnabled: boolean;
+  /** 空闲自动清空上下文时长（分钟，0 表示永不）。 */
+  autoClearIdleMinutes: number;
+  /** 远程回答风格提示（留空表示不额外约束）。 */
+  replyStyle: string;
 }
 
 export interface ClawEnableResult {
@@ -57,7 +71,9 @@ export class ClawCoordinator {
       bound: isBound(),
       enabled: this.enabled,
       platform: getActivePlatform(),
-      verbosity: loadClawVerbosity(),
+      fileTransferEnabled: loadClawFileTransferEnabled(),
+      autoClearIdleMinutes: loadClawAutoClearIdleMinutes(),
+      replyStyle: loadClawReplyStyle(),
     };
   }
 
@@ -66,13 +82,48 @@ export class ClawCoordinator {
     saveFeishuCredentials({ appId, appSecret });
   }
 
-  /** 读/写信息显示详略档（纯 fs，不触发懒载重 chunk；运行中的 bridge 下次取用即生效）。 */
-  getVerbosity(): ClawVerbosity {
-    return loadClawVerbosity();
+  /** 切换图片与文件收发开关；若 claw 正在运行，立即同步启停内置 claw-file MCP。 */
+  async setFileTransferEnabled(enabled: boolean): Promise<void> {
+    const prev = loadClawFileTransferEnabled();
+    saveClawFileTransferEnabled(enabled);
+    if (this.runtime && this.enabled) {
+      try {
+        await this.runtime.syncFileMcp();
+      } catch (err) {
+        saveClawFileTransferEnabled(prev);
+        throw err;
+      }
+    }
   }
 
-  setVerbosity(level: ClawVerbosity): void {
-    saveClawVerbosity(level);
+  /** 设置空闲自动清空上下文时长（分钟，0 表示永不）；bridge 每次入站直读，即时生效。 */
+  setAutoClearIdleMinutes(minutes: number): void {
+    saveClawAutoClearIdleMinutes(minutes);
+  }
+
+  /** 设置远程回答风格提示；bridge 每次入站按需比对，变更后下条消息生效。 */
+  setReplyStyle(style: string): void {
+    saveClawReplyStyle(style);
+  }
+
+  /**
+   * 窗口激活时做一次轻量清理：若没有任何存活窗口持有 owner.lock，但用户级
+   * .mcp.json 残留了上次异常退出遗留的 claw-file 项，则移除之（不触发懒载 chunk）。
+   */
+  async cleanupStaleFileMcp(): Promise<void> {
+    if (this.enabled || peekOwnerLock()) return;
+    try {
+      const servers = await this.processWrapper.getMCPServerInfo();
+      const stale = servers.find(
+        (s) => s.config.name === CLAW_FILE_MCP_NAME && (s.scope ?? s.config.scope) === "user",
+      );
+      if (stale) {
+        this.log(`removing stale ${CLAW_FILE_MCP_NAME} MCP entry`);
+        await this.processWrapper.removeMCPServer(CLAW_FILE_MCP_NAME);
+      }
+    } catch (e) {
+      this.log(`cleanupStaleFileMcp failed (ignored): ${String(e)}`);
+    }
   }
 
   async enable(): Promise<ClawEnableResult> {

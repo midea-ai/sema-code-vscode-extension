@@ -10,11 +10,23 @@ export interface ReplyContext {
   contextToken?: string;
 }
 
-/** Inbound message normalized to platform-agnostic shape (text MVP). */
+export type AttachmentKind = "image" | "file";
+
+/** 入站落盘后的图片或文件信息（平台无关，后续飞书可直接复用）。 */
+export interface InboundAttachment {
+  kind: AttachmentKind;
+  filePath: string;
+  fileName: string;
+  mimeType?: string;
+  size: number;
+}
+
+/** Inbound message normalized to platform-agnostic shape. */
 export interface NormalizedMessage {
   text: string;
   fromUserId: string;
   replyCtx: ReplyContext;
+  attachments?: InboundAttachment[];
 }
 
 /** Outbound message: a single consolidated text reply. */
@@ -23,10 +35,20 @@ export interface OutboundMessage {
   replyCtx: ReplyContext;
 }
 
+/** Outbound attachment message: image or generic file. */
+export interface OutboundAttachment {
+  filePath: string;
+  kind: AttachmentKind;
+  fileName: string;
+  replyCtx: ReplyContext;
+}
+
 export interface ChannelAdapter {
   start(onInbound: (m: NormalizedMessage) => void): Promise<void>;
   stop(): Promise<void>;
   send(out: OutboundMessage): Promise<void>;
+  /** 可选图片/文件发送能力（微信与飞书均已实现）。 */
+  sendAttachment?(out: OutboundAttachment): Promise<void>;
 }
 
 /** Resolved WeChat bot credentials (from QR bind / hardcoded in Phase 3). */

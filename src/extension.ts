@@ -105,7 +105,7 @@ export function activate(context: vscode.ExtensionContext) {
             currentWorkspacePath = newWorkspacePath;
 
             // 重新初始化插件
-            reloadExtension(context);
+            void reloadExtension(context);
         }
     });
 
@@ -151,14 +151,13 @@ function getCurrentWorkspacePath(): string | undefined {
 /**
  * 重新加载插件
  */
-function reloadExtension(context: vscode.ExtensionContext) {
+async function reloadExtension(context: vscode.ExtensionContext): Promise<void> {
     // console.log('重新加载 Sema VSCode Extension...');
 
-    // 销毁当前的 sidebarProvider
+    // 销毁当前的 sidebarProvider（等待 claw 释放锁与注销临时 MCP 后再重建）
     if (sidebarProvider) {
-        // 如果 sidebarProvider 有清理方法，在这里调用
-        if (typeof (sidebarProvider as any).dispose === 'function') {
-            (sidebarProvider as any).dispose();
+        if (typeof sidebarProvider.dispose === 'function') {
+            await withTimeout(sidebarProvider.dispose(), 3000);
         }
     }
 
@@ -230,7 +229,14 @@ function checkAndSetDefaultWorkspace() {
 export async function deactivate(): Promise<void> {
     // console.log('Sema VSCode Extension is now deactivated!');
     if (sidebarProvider) {
-        sidebarProvider.dispose();
+        await withTimeout(sidebarProvider.dispose(), 3000);
     }
     await pet.dispose();
+}
+
+function withTimeout(promise: Promise<unknown>, ms: number): Promise<void> {
+    return Promise.race([
+        promise.then(() => undefined, () => undefined),
+        new Promise<void>((resolve) => setTimeout(resolve, ms)),
+    ]);
 }

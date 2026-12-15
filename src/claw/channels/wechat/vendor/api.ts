@@ -17,6 +17,8 @@ import type {
   BaseInfo,
   GetUpdatesReq,
   GetUpdatesResp,
+  GetUploadUrlReq,
+  GetUploadUrlResp,
   NotifyStopResp,
   NotifyStartResp,
   SendMessageReq,
@@ -34,14 +36,17 @@ export type WeixinApiOptions = {
 // BaseInfo / header constants — attached to every outgoing CGI request
 // ---------------------------------------------------------------------------
 
-const CHANNEL_VERSION = "1.0";
+// Must be >= 2.1.1 so the iLink backend returns `upload_full_url` (with `taskid`)
+// from `ilink/bot/getuploadurl` and modern CDN `full_url` media links; older
+// versions (e.g. 1.0.0) only receive legacy `upload_param` which novac2c resets.
+const CHANNEL_VERSION = "2.2.0";
 
 /** iLink-App-Id: from the openclaw-weixin package.json `ilink_appid`. */
 const ILINK_APP_ID = "bot";
 
 /**
  * iLink-App-ClientVersion: uint32 encoded as 0x00MMNNPP.
- * e.g. "1.0.11" -> 0x0001000B.
+ * e.g. "2.2.0" -> 0x00020200.
  */
 function buildClientVersion(version: string): number {
   const parts = version.split(".").map((p) => parseInt(p, 10));
@@ -51,7 +56,7 @@ function buildClientVersion(version: string): number {
   return ((major & 0xff) << 16) | ((minor & 0xff) << 8) | (patch & 0xff);
 }
 
-const ILINK_APP_CLIENT_VERSION: number = buildClientVersion("1.0.0");
+const ILINK_APP_CLIENT_VERSION: number = buildClientVersion(CHANNEL_VERSION);
 
 const DEFAULT_BOT_AGENT = "OpenClaw";
 const BOT_AGENT_MAX_LEN = 256;
@@ -137,6 +142,53 @@ export function buildBaseInfo(): BaseInfo {
 const DEFAULT_LONG_POLL_TIMEOUT_MS = 35_000;
 const DEFAULT_API_TIMEOUT_MS = 15_000;
 const DEFAULT_CONFIG_TIMEOUT_MS = 10_000;
+const MAX_SEND_RETRIES = 3;
+
+const RETRYABLE_TRANSPORT_CODES = new Set([
+  "EPIPE",
+  "ECONNRESET",
+  "ECONNABORTED",
+  "ETIMEDOUT",
+  "UND_ERR_SOCKET",
+  "UND_ERR_CLOSED",
+]);
+
+/**
+ * True when an error (or its `.cause` chain) is a transient socket/transport
+ * reset (e.g. stale keep-alive socket returning EPIPE / ECONNRESET).
+ */
+export function isRetryableTransportError(err: unknown): boolean {
+  let cur: unknown = err;
+  for (let depth = 0; depth < 4 && cur && typeof cur === "object"; depth++) {
+    const code = (cur as NodeJS.ErrnoException).code;
+    if (typeof code === "string" && RETRYABLE_TRANSPORT_CODES.has(code)) {
+      return true;
+    }
+    cur = (cur as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+async function retryOnTransportError<T>(
+  label: string,
+  fn: () => Promise<T>,
+  maxAttempts = MAX_SEND_RETRIES,
+): Promise<T> {
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      if (!isRetryableTransportError(err) || attempt >= maxAttempts) {
+        throw err;
+      }
+      logger.warn(`${label} attempt ${attempt}/${maxAttempts} transport error, retrying: ${String(err)}`);
+      await new Promise((r) => setTimeout(r, 300 * attempt));
+    }
+  }
+  throw lastErr;
+}
 
 function ensureTrailingSlash(url: string): string {
   return url.endsWith("/") ? url : `${url}/`;
@@ -332,14 +384,34 @@ export async function getUpdates(
 export async function sendMessage(
   params: WeixinApiOptions & { body: SendMessageReq },
 ): Promise<string> {
-  return await apiPostFetch({
-    baseUrl: params.baseUrl,
-    endpoint: "ilink/bot/sendmessage",
-    body: JSON.stringify({ ...params.body, base_info: buildBaseInfo() }),
-    token: params.token,
-    timeoutMs: params.timeoutMs ?? DEFAULT_API_TIMEOUT_MS,
-    label: "sendMessage",
+  const payload = JSON.stringify({ ...params.body, base_info: buildBaseInfo() });
+  // Retrying with the same client_id is safe on transient socket resets (EPIPE / ECONNRESET).
+  return await retryOnTransportError("sendMessage", () =>
+    apiPostFetch({
+      baseUrl: params.baseUrl,
+      endpoint: "ilink/bot/sendmessage",
+      body: payload,
+      token: params.token,
+      timeoutMs: params.timeoutMs ?? DEFAULT_API_TIMEOUT_MS,
+      label: "sendMessage",
+    }),
+  );
+}
+
+/** Request a pre-signed CDN upload URL for an encrypted file payload. */
+export async function getUploadUrl(
+  params: GetUploadUrlReq & WeixinApiOptions,
+): Promise<GetUploadUrlResp> {
+  const { baseUrl, token, timeoutMs, longPollTimeoutMs: _ignored, ...req } = params;
+  const rawText = await apiPostFetch({
+    baseUrl,
+    endpoint: "ilink/bot/getuploadurl",
+    body: JSON.stringify({ ...req, base_info: buildBaseInfo() }),
+    token,
+    timeoutMs: timeoutMs ?? DEFAULT_API_TIMEOUT_MS,
+    label: "getUploadUrl",
   });
+  return JSON.parse(rawText) as GetUploadUrlResp;
 }
 
 /** Notify Weixin that this channel client is starting. */

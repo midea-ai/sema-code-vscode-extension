@@ -48,3 +48,8 @@ export function activePlatformPath(): string {
 export function cursorsDir(): string {
   return path.join(clawDir(), "cursors");
 }
+
+/** <项目>/.sema/claw — 远程收到的图片与文件落盘目录（不改原文件名）。 */
+export function projectClawDir(workingDir: string): string {
+  return path.join(workingDir, ".sema", "claw");
+}
