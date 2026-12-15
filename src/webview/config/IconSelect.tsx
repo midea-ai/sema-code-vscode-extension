@@ -24,6 +24,8 @@ interface IconSelectProps {
     disabled?: boolean;
     /** value 匹配不到选项时按钮上显示的文案 */
     placeholder?: string;
+    /** 固定显示在触发按钮左侧的图标（不重复出现在下拉列表项中） */
+    prefixIcon?: React.ReactNode;
 }
 
 /** 选项数超过该值时，下拉面板顶部显示搜索框 */
@@ -34,7 +36,7 @@ const SEARCH_THRESHOLD = 10;
  * （原生 select 的弹层由系统渲染，无法定制且不跟随主题）
  * 外观对齐全局 select 样式，见 styles.css 中 .icon-select 相关规则
  */
-const IconSelect: React.FC<IconSelectProps> = ({ id, value, options, onChange, disabled, placeholder }) => {
+const IconSelect: React.FC<IconSelectProps> = ({ id, value, options, onChange, disabled, placeholder, prefixIcon }) => {
     const t = useT();
     const [open, setOpen] = useState(false);
     const [filter, setFilter] = useState('');
@@ -92,9 +94,10 @@ const IconSelect: React.FC<IconSelectProps> = ({ id, value, options, onChange, d
                 id={id}
                 className="icon-select"
                 disabled={disabled}
+                title={current?.title}
                 onClick={toggleOpen}
             >
-                {current?.icon}
+                {prefixIcon ?? current?.icon}
                 <span className="icon-select-name">{current ? (current.selectedLabel ?? current.label) : (value || placeholder || '')}</span>
             </button>
             {open && (

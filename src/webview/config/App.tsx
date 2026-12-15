@@ -1,9 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Config, ModelProfile, ImageModelProfile, VscodeApi } from './types';
-import ModelList from './ModelList';
-import TaskConfig from './TaskConfig';
+import ModelManagement, { ModelListTab } from './ModelManagement';
 import AddModelForm from './AddModelForm';
-import ImageModelList from './ImageModelList';
 import AddImageModelForm from './AddImageModelForm';
 import SystemConfig from './SystemConfig';
 import MCPConfig from './MCPConfig';
@@ -40,7 +38,7 @@ import {
 import { setLang, useT } from '../common/i18n/react';
 
 type PageType = 'models' | 'system' | 'memory' | 'mcp' | 'skill' | 'agent' | 'hooks' | 'command' | 'plugin' | 'task' | 'design' | 'import' | 'claw' | 'usage';
-type ModelTabType = 'list' | 'add' | 'addImage';
+type ModelViewType = 'list' | 'add' | 'addImage';
 
 /**
  * 扩展的几个子页 → 各自的拉取命令。新会话时 core 会重扫插件并级联刷新
@@ -68,7 +66,8 @@ const App: React.FC<AppProps> = ({ vscode }) => {
     const [currentPage, setCurrentPage] = useState<PageType>('models');
     /** 侧栏折叠：只留图标，不持久化，每次打开配置页默认展开 */
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-    const [modelTab, setModelTab] = useState<ModelTabType>('list');
+    const [modelView, setModelView] = useState<ModelViewType>('list');
+    const [modelListTab, setModelListTab] = useState<ModelListTab>('chat');
     const [taskTab, setTaskTab] = useState<TaskTabType>('cron');
     const [taskRefreshTrigger, setTaskRefreshTrigger] = useState(0);
     const [backgroundTaskCount, setBackgroundTaskCount] = useState(0);
@@ -77,18 +76,27 @@ const App: React.FC<AppProps> = ({ vscode }) => {
     const [initialTaskId, setInitialTaskId] = useState<string | undefined>(undefined);
     const [initialTaskNonce, setInitialTaskNonce] = useState(0);
     /**
-     * 正在编辑的模型（唯一真源，表单不自己记编辑态）。非空时新增页锁住 provider/模型名并按其回填；
-     * 点「新增模型」标签、保存成功、离开模型页三种情况都清空，保证回到新增页时是可编辑的空白表单。
+     * 正在编辑的模型（唯一真源，表单不自己记编辑态）。非空时添加模型页锁住 provider/模型名并按其回填；
+     * 进入新增、保存成功、返回/离开模型页都清空，保证回到添加页时是可编辑的空白表单。
      */
     const [editModel, setEditModel] = useState<ModelProfile | null>(null);
     const [editNonce, setEditNonce] = useState(0);
-    /** 正在编辑的图像模型，规则同 editModel；两个表单各自独立 */
+    /** 正在编辑的生图模型，规则同 editModel；两个表单各自独立 */
     const [editImageModel, setEditImageModel] = useState<ImageModelProfile | null>(null);
     const [editImageNonce, setEditImageNonce] = useState(0);
     const currentPageRef = useRef(currentPage);
     const taskTabRef = useRef(taskTab);
+    const configRef = useRef(config);
+    const editModelRef = useRef(editModel);
+    const editImageModelRef = useRef(editImageModel);
+    const pendingModelRoleRef = useRef<'main' | 'quick' | null>(null);
+    const pendingImageRoleRef = useRef<'image' | null>(null);
+    const hasHandledInitialLoadRef = useRef(false);
     currentPageRef.current = currentPage;
     taskTabRef.current = taskTab;
+    configRef.current = config;
+    editModelRef.current = editModel;
+    editImageModelRef.current = editImageModel;
 
     useEffect(() => {
         const handleMessage = (event: MessageEvent) => {
@@ -101,10 +109,13 @@ const App: React.FC<AppProps> = ({ vscode }) => {
                 case 'loadConfig':
                     // 直接设置 ModelUpdateData 格式的数据
                     setConfig(message.data);
-                    // 如果没有模型，自动切换到新增模型标签页
-                    if (message.showAddPage) {
-                        setCurrentPage('models');
-                        setModelTab('add');
+                    // 首次加载若还没有任何对话模型，自动进入添加模型页；后续刷新不再强行跳转
+                    if (!hasHandledInitialLoadRef.current) {
+                        hasHandledInitialLoadRef.current = true;
+                        if (message.showAddPage) {
+                            setCurrentPage('models');
+                            setModelView('add');
+                        }
                     }
                     break;
                 case 'navigateTo':
@@ -114,6 +125,19 @@ const App: React.FC<AppProps> = ({ vscode }) => {
                         // 避免停留在「定时任务」上看不到刚刚点击的后台任务
                         if (message.page === 'task') {
                             setTaskTab('background');
+                        }
+                        // 从 chat 模型菜单 / 顶部配置按钮跳到模型页时，退出编辑态并重置子页：
+                        // 有对话模型回模型管理默认页，无对话模型进添加模型页（与首次 loadConfig 一致）
+                        if (message.page === 'models') {
+                            pendingModelRoleRef.current = null;
+                            pendingImageRoleRef.current = null;
+                            setEditModel(null);
+                            setEditImageModel(null);
+                            const hasChatModels = !!configRef.current?.modelList?.length;
+                            setModelView(hasChatModels ? 'list' : 'add');
+                            if (!hasChatModels) {
+                                setEditNonce(n => n + 1);
+                            }
                         }
                     }
                     if (message.taskId) {
@@ -133,20 +157,22 @@ const App: React.FC<AppProps> = ({ vscode }) => {
                     }
                     break;
                 case 'modelProfileResult':
-                    // 列表点「编辑」：切到新增页并回填；nonce 保证连续编辑同一模型也能重新回填
+                    // 列表点「编辑」：切到独立编辑模型页并回填；nonce 保证连续编辑同一模型也能重新回填
                     if (message.profile) {
+                        pendingModelRoleRef.current = null;
                         setEditModel(message.profile);
                         setEditNonce(n => n + 1);
                         setCurrentPage('models');
-                        setModelTab('add');
+                        setModelView('add');
                     }
                     break;
                 case 'imageModelProfileResult':
                     if (message.profile) {
+                        pendingImageRoleRef.current = null;
                         setEditImageModel(message.profile);
                         setEditImageNonce(n => n + 1);
                         setCurrentPage('models');
-                        setModelTab('addImage');
+                        setModelView('addImage');
                     }
                     break;
             }
@@ -161,22 +187,70 @@ const App: React.FC<AppProps> = ({ vscode }) => {
         };
     }, []);
 
-    // 离开模型页即退出编辑：模型页是条件渲染，回来时表单重新挂载，不能再带着编辑目标回填
+    // 离开模型页即退出编辑并回到默认的模型管理页
     useEffect(() => {
         if (currentPage !== 'models') {
+            pendingModelRoleRef.current = null;
+            pendingImageRoleRef.current = null;
             setEditModel(null);
             setEditImageModel(null);
+            setModelView('list');
         }
     }, [currentPage]);
 
-    const exitEditToList = () => {
+    const openAddModel = (targetRole?: 'main' | 'quick') => {
+        pendingModelRoleRef.current = targetRole ?? null;
         setEditModel(null);
-        setModelTab('list');
+        setEditNonce(n => n + 1);
+        setModelView('add');
+    };
+
+    const openAddImageModel = (targetRole?: 'image') => {
+        pendingImageRoleRef.current = targetRole ?? null;
+        setEditImageModel(null);
+        setEditImageNonce(n => n + 1);
+        setModelView('addImage');
+    };
+
+    const handleAddModelSuccess = (savedFullName?: string) => {
+        const role = pendingModelRoleRef.current;
+        pendingModelRoleRef.current = null;
+        if (!editModelRef.current && savedFullName && role) {
+            const currentTask = configRef.current?.taskConfig;
+            vscode.postMessage({
+                command: 'confirmTaskConfig',
+                data: {
+                    main: role === 'main' ? savedFullName : (currentTask?.main || savedFullName),
+                    quick: role === 'quick' ? savedFullName : (currentTask?.quick || savedFullName),
+                },
+            });
+        }
+        setEditModel(null);
+        setModelListTab('chat');
+        setModelView('list');
+    };
+
+    const handleAddImageSuccess = (savedFullName?: string) => {
+        const role = pendingImageRoleRef.current;
+        pendingImageRoleRef.current = null;
+        if (!editImageModelRef.current && savedFullName && role === 'image') {
+            vscode.postMessage({ command: 'switchImageModel', modelName: savedFullName });
+        }
+        setEditImageModel(null);
+        setModelListTab('image');
+        setModelView('list');
+    };
+
+    const exitEditToList = () => {
+        pendingModelRoleRef.current = null;
+        setEditModel(null);
+        setModelView('list');
     };
 
     const exitImageEditToList = () => {
+        pendingImageRoleRef.current = null;
         setEditImageModel(null);
-        setModelTab('list');
+        setModelView('list');
     };
 
     // 侧栏三组导航：组名仅作标题，不可点击。Tools & MCP 等为产品术语，保持英文不走 i18n。
@@ -208,8 +282,8 @@ const App: React.FC<AppProps> = ({ vscode }) => {
         {
             title: t('config.nav.group.more'),
             items: [
-                { page: 'design', label: 'Design', icon: <PaletteIcon size={15} /> },
                 ...(IS_JB ? [] : [{ page: 'claw' as PageType, label: t('config.nav.claw'), icon: <MonitorIcon size={15} /> }]),
+                { page: 'design', label: 'Design', icon: <PaletteIcon size={15} /> },
                 { page: 'import', label: t('config.nav.import'), icon: <DownloadIcon size={15} /> },
             ],
         },
@@ -227,7 +301,13 @@ const App: React.FC<AppProps> = ({ vscode }) => {
                                 key={item.page}
                                 className={`nav-item nav-main ${currentPage === item.page ? 'active' : ''}`}
                                 title={sidebarCollapsed ? item.label : undefined}
-                                onClick={() => setCurrentPage(item.page)}
+                                onClick={() => {
+                                    if (item.page === 'models' && currentPage === 'models') {
+                                        exitEditToList();
+                                        exitImageEditToList();
+                                    }
+                                    setCurrentPage(item.page);
+                                }}
                             >
                                 <span className="nav-icon" aria-hidden="true">{item.icon}</span>
                                 <span className="nav-label">{item.label}</span>
@@ -250,58 +330,38 @@ const App: React.FC<AppProps> = ({ vscode }) => {
 
             {/* 主内容区域 */}
             <div className="main-content">
-                {/* 模型配置页面 */}
+                {/* 模型管理页面（默认页 / 独立添加模型页 / 独立添加生图模型页） */}
                 {currentPage === 'models' && (
                     <div className="page active">
-                        {/* 标签页导航 */}
-                        <div className="tab-navigation">
-                            <div
-                                className={`tab-item ${modelTab === 'list' ? 'active' : ''}`}
-                                onClick={() => setModelTab('list')}
-                            >
-                                {t('config.tab.modelList')}
-                            </div>
-                            <div
-                                className={`tab-item ${modelTab === 'add' ? 'active' : ''}`}
-                                onClick={() => { setEditModel(null); setModelTab('add'); }}
-                            >
-                                {t('config.tab.addModel')}
-                            </div>
-                            <div
-                                className={`tab-item ${modelTab === 'addImage' ? 'active' : ''}`}
-                                onClick={() => { setEditImageModel(null); setModelTab('addImage'); }}
-                            >
-                                {t('config.tab.addImageModel')}
-                            </div>
+                        <div style={{ display: modelView === 'list' ? 'block' : 'none' }}>
+                            <ModelManagement
+                                config={config}
+                                vscode={vscode}
+                                activeTab={modelListTab}
+                                onTabChange={setModelListTab}
+                                onAddModel={openAddModel}
+                                onAddImageModel={openAddImageModel}
+                            />
                         </div>
-
-                        {/* 标签页内容 */}
-                        <div className="tab-content">
-                            <div style={{ display: modelTab === 'list' ? 'block' : 'none' }}>
-                                <ModelList config={config} vscode={vscode} onAdd={() => { setEditModel(null); setModelTab('add'); }} />
-                                <TaskConfig config={config} vscode={vscode} />
-                                <ImageModelList config={config} vscode={vscode} onAdd={() => { setEditImageModel(null); setModelTab('addImage'); }} />
-                            </div>
-                            <div style={{ display: modelTab === 'add' ? 'block' : 'none' }}>
-                                <AddModelForm
-                                    onSuccess={exitEditToList}
-                                    onCancelEdit={exitEditToList}
-                                    editModel={editModel}
-                                    editNonce={editNonce}
-                                    active={modelTab === 'add'}
-                                    vscode={vscode}
-                                />
-                            </div>
-                            <div style={{ display: modelTab === 'addImage' ? 'block' : 'none' }}>
-                                <AddImageModelForm
-                                    onSuccess={exitImageEditToList}
-                                    onCancelEdit={exitImageEditToList}
-                                    editModel={editImageModel}
-                                    editNonce={editImageNonce}
-                                    active={modelTab === 'addImage'}
-                                    vscode={vscode}
-                                />
-                            </div>
+                        <div style={{ display: modelView === 'add' ? 'block' : 'none' }}>
+                            <AddModelForm
+                                onSuccess={handleAddModelSuccess}
+                                onCancelEdit={exitEditToList}
+                                editModel={editModel}
+                                editNonce={editNonce}
+                                active={modelView === 'add'}
+                                vscode={vscode}
+                            />
+                        </div>
+                        <div style={{ display: modelView === 'addImage' ? 'block' : 'none' }}>
+                            <AddImageModelForm
+                                onSuccess={handleAddImageSuccess}
+                                onCancelEdit={exitImageEditToList}
+                                editModel={editImageModel}
+                                editNonce={editImageNonce}
+                                active={modelView === 'addImage'}
+                                vscode={vscode}
+                            />
                         </div>
                     </div>
                 )}

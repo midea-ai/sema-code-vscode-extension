@@ -112,11 +112,10 @@ const ImportConfig: React.FC<ImportConfigProps> = ({ vscode }) => {
 
     // 计数只算当前 tab，两个范围互不影响
     const selectedInTab = selected[scopeTab];
-    const summary = useMemo(() => {
-        let n = 0, m = 0;
-        for (const cat of visibleCats) for (const item of cat.items) { if (selectedInTab.has(item.id)) n++; else m++; }
-        return { n, m };
-    }, [visibleCats, selectedInTab]);
+    const selectedCount = useMemo(
+        () => visibleCats.reduce((acc, cat) => acc + cat.items.filter(item => selectedInTab.has(item.id)).length, 0),
+        [visibleCats, selectedInTab],
+    );
 
     const updateSelected = (fn: (prev: Set<string>) => Set<string>) => {
         setSelected(prev => ({ ...prev, [scopeTab]: fn(prev[scopeTab]) }));
@@ -235,7 +234,7 @@ const ImportConfig: React.FC<ImportConfigProps> = ({ vscode }) => {
                         onChange={setScopeTab}
                         ariaLabel={t('config.import.scopeLabel')}
                     />
-                    <span className="import-toolbar-count">{t('config.import.selectedCount', { n: summary.n })}</span>
+                    {selectedCount > 0 && <span className="import-toolbar-count">{t('config.import.selectedCount', { n: selectedCount })}</span>}
                 </div>
                 {previewError && <div className="section-edit-error">{previewError}</div>}
                 {visibleCats.length > 0
@@ -280,12 +279,11 @@ const ImportConfig: React.FC<ImportConfigProps> = ({ vscode }) => {
                         </div>
                         <div className="section-modal-body">{renderPanelBody()}</div>
                         <div className="section-modal-footer">
-                            <span className="import-summary">{preview ? t('config.import.summary', { n: summary.n, m: summary.m }) : ''}</span>
                             <button className="section-btn secondary" onClick={closePanel} disabled={importing}>{t('common.cancel')}</button>
                             <button
                                 className={`section-btn primary import-start ${importing ? 'btn-loading' : ''}`}
                                 onClick={startImport}
-                                disabled={!preview || importing || summary.n === 0}
+                                disabled={!preview || importing || selectedCount === 0}
                             >
                                 {importing && <span className="spinner" />}
                                 {importing ? t('config.import.importing') : <>{t('config.import.start')}<ArrowRightIcon size={14} /></>}

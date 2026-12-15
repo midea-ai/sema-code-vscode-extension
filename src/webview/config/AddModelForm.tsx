@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ModelProfile, ThinkingHistoryPolicy, VscodeApi } from './types';
 import ProviderLogo from '../common/ProviderLogo';
 import IconSelect from './IconSelect';
-import { OpenIcon } from './utils/svgIcons';
+import { ActivityIcon, ArrowLeftIcon, ChevronDownIcon, OpenIcon, SlidersIcon } from './utils/svgIcons';
+import './style/models.css';
 import {
     defaultModelProvider,
     DEFAULT_PROVIDER,
@@ -26,8 +27,8 @@ const formatTokenCount = (val: number): string => {
 };
 
 interface AddModelFormProps {
-    onSuccess: () => void;
-    /** 编辑模式下点「取消」：由 App 清空编辑目标并回到列表 */
+    onSuccess: (savedFullName?: string) => void;
+    /** 返回模型管理（顶栏返回按钮 / 底部取消按钮） */
     onCancelEdit: () => void;
     /** 非空即编辑模式：按其回填并锁住 provider/模型名；变为空时表单重置为空白新增态 */
     editModel: ModelProfile | null;
@@ -105,6 +106,7 @@ const AddModelForm: React.FC<AddModelFormProps> = ({ onSuccess, onCancelEdit, ed
     const [lastFetchedConfig, setLastFetchedConfig] = useState({ baseURL: '', apiKey: '' });
     const [isSaving, setIsSaving] = useState(false);
     const apiKeyInputRef = useRef<HTMLInputElement>(null);
+    const lastSavedFullNameRef = useRef<string | undefined>(undefined);
 
     // 进入新增页（含从编辑态切回新增）时聚焦 API Key：服务商与地址有默认值，第一个要填的就是它；编辑态不抢焦点
     useEffect(() => {
@@ -148,7 +150,9 @@ const AddModelForm: React.FC<AddModelFormProps> = ({ onSuccess, onCancelEdit, ed
                     setTimeout(() => setMessage({ text: '', type: '' }), 100);
 
                     if (msg.success) {
-                        setTimeout(() => onSuccess(), 100);
+                        const saved = lastSavedFullNameRef.current;
+                        lastSavedFullNameRef.current = undefined;
+                        setTimeout(() => onSuccess(saved), 100);
                     }
                     break;
 
@@ -209,6 +213,11 @@ const AddModelForm: React.FC<AddModelFormProps> = ({ onSuccess, onCancelEdit, ed
         return () => window.removeEventListener('message', handleMessage);
     }, [baseURL, apiKey, provider, onSuccess]);
 
+    const clearFeedback = () => {
+        setMessage({ text: '', type: '' });
+        setTestStatus({ message: '', type: '' });
+    };
+
     const handleProviderChange = (newProvider: string) => {
         setProvider(newProvider);
         setCustomProviderName(newProvider === 'custom' ? 'custom' : '');
@@ -222,6 +231,7 @@ const AddModelForm: React.FC<AddModelFormProps> = ({ onSuccess, onCancelEdit, ed
         setConnectionTested(false);
         setConnectionSuccess(false);
         setTestStatus({ message: '', type: '' });
+        setMessage({ text: '', type: '' });
         setLastFetchedConfig({ baseURL: '', apiKey: '' });
         setFetchModelsFailed(false);
         setIsManualInput(false);
@@ -273,6 +283,7 @@ const AddModelForm: React.FC<AddModelFormProps> = ({ onSuccess, onCancelEdit, ed
         || adapt !== (editModel.adapt ?? 'openai');
 
     const handleFetchModels = () => {
+        setMessage({ text: '', type: '' });
         if (!baseURL) {
             setTestStatus({ message: t('config.modelForm.needBaseUrl'), type: 'error' });
             return;
@@ -302,6 +313,7 @@ const AddModelForm: React.FC<AddModelFormProps> = ({ onSuccess, onCancelEdit, ed
     };
 
     const handleTestConnection = () => {
+        setMessage({ text: '', type: '' });
         const currentModelName = getCurrentModelName();
 
         if (!baseURL) {
@@ -333,6 +345,7 @@ const AddModelForm: React.FC<AddModelFormProps> = ({ onSuccess, onCancelEdit, ed
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+        clearFeedback();
 
         const currentModelName = getCurrentModelName();
 
@@ -365,11 +378,13 @@ const AddModelForm: React.FC<AddModelFormProps> = ({ onSuccess, onCancelEdit, ed
             return;
         }
 
+        const resolvedProvider = provider === 'custom' && customProviderName ? customProviderName : provider;
+        lastSavedFullNameRef.current = `${currentModelName}[${resolvedProvider}]`;
         setIsSaving(true);
         vscode.postMessage({
             command: 'saveConfig',
             data: {
-                provider: provider === 'custom' && customProviderName ? customProviderName : provider,
+                provider: resolvedProvider,
                 baseURL,
                 apiKey,
                 modelName: currentModelName,
@@ -391,272 +406,307 @@ const AddModelForm: React.FC<AddModelFormProps> = ({ onSuccess, onCancelEdit, ed
         : (defaultModelProvider[provider].apikeyUrl || '');
 
     const defaults = defaultModelProvider[provider];
+    const currentThinkingOption = THINKING_HISTORY_POLICY_OPTIONS.find(opt => opt.value === thinkingHistoryPolicy);
+    const advancedSummary = `${currentThinkingOption ? t(currentThinkingOption.labelKey) : thinkingHistoryPolicy}  ·  ${formatTokenCount(Number(maxTokens) || DEFAULT_MAX_TOKENS)}  /  ${formatTokenCount(Number(contextLength) || DEFAULT_CONTEXT_LENGTH)}`;
 
     return (
-        <div className="form-card model-form-card">
-            <form onSubmit={handleSubmit}>
-                <div className="form-group">
-                    <label htmlFor="provider">{t('config.modelForm.provider')}</label>
-                    <IconSelect
-                        id="provider"
-                        value={provider}
-                        onChange={handleProviderChange}
-                        disabled={isEditing}
-                        options={PROVIDER_ORDER.filter(key => defaultModelProvider[key]).map(key => ({
-                            value: key,
-                            label: defaultModelProvider[key].nameKey ? t(defaultModelProvider[key].nameKey!) : defaultModelProvider[key].name,
-                            icon: <ProviderLogo provider={key} className="icon-select-logo" />
-                        }))}
-                    />
-                </div>
+        <div className="mm-subpage">
+            <button type="button" className="mm-back-btn" onClick={onCancelEdit}>
+                <ArrowLeftIcon size={15} />
+                <span>{t('config.models.backToManage')}</span>
+            </button>
 
-                {provider === 'custom' && (
-                    <div className="form-group">
-                        <label htmlFor="customProviderName">{t('config.modelForm.providerName')}</label>
-                        <input
-                            type="text"
-                            id="customProviderName"
-                            value={customProviderName}
-                            onChange={(e) => setCustomProviderName(e.target.value.trim())}
-                            disabled={isEditing}
-                            placeholder={t('config.modelForm.providerNamePlaceholder')}
-                        />
-                        {validateCustomProviderName(customProviderName) && (
-                            <div className="description" style={{ color: 'var(--vscode-errorForeground)' }}>
-                                {validateCustomProviderName(customProviderName)}
+            <header className="mm-subpage-header">
+                <h1 className="page-title">
+                    {isEditing ? t('config.models.editModel') : t('config.modelForm.addModel')}
+                </h1>
+            </header>
+
+            <div className="mm-subpage-card">
+                <form onSubmit={handleSubmit}>
+                    <div className="mm-subpage-grid">
+                        <div className="form-group mm-subpage-full">
+                            <label htmlFor="provider">{t('config.modelForm.provider')}</label>
+                            <IconSelect
+                                id="provider"
+                                value={provider}
+                                onChange={handleProviderChange}
+                                disabled={isEditing}
+                                options={PROVIDER_ORDER.filter(key => defaultModelProvider[key]).map(key => ({
+                                    value: key,
+                                    label: defaultModelProvider[key].nameKey ? t(defaultModelProvider[key].nameKey!) : defaultModelProvider[key].name,
+                                    icon: <ProviderLogo provider={key} className="icon-select-logo" />
+                                }))}
+                            />
+                        </div>
+
+                        {provider === 'custom' && (
+                            <div className="form-group mm-subpage-full">
+                                <label htmlFor="customProviderName">{t('config.modelForm.providerName')}</label>
+                                <input
+                                    type="text"
+                                    id="customProviderName"
+                                    value={customProviderName}
+                                    onChange={(e) => {
+                                        setCustomProviderName(e.target.value.trim());
+                                        clearFeedback();
+                                    }}
+                                    disabled={isEditing}
+                                    placeholder={t('config.modelForm.providerNamePlaceholder')}
+                                />
+                                {validateCustomProviderName(customProviderName) && (
+                                    <div className="description" style={{ color: 'var(--vscode-errorForeground)' }}>
+                                        {validateCustomProviderName(customProviderName)}
+                                    </div>
+                                )}
                             </div>
                         )}
-                    </div>
-                )}
 
-                <div className="form-group">
-                    <label htmlFor="baseURL">{t('config.modelForm.baseUrl')}</label>
-                    <input
-                        type="text"
-                        id="baseURL"
-                        value={baseURL}
-                        onChange={(e) => {
-                            setBaseURL(e.target.value);
-                            setConnectionTested(false);
-                            setConnectionSuccess(false);
-                        }}
-                        placeholder={defaults.baseURLPlaceholder}
-                    />
-                    {/* <div className="description">API 服务的基础 URL</div> */}
-                </div>
+                        <div className="form-group mm-subpage-full">
+                            <label htmlFor="baseURL">{t('config.modelForm.baseUrl')}</label>
+                            <input
+                                type="text"
+                                id="baseURL"
+                                value={baseURL}
+                                onChange={(e) => {
+                                    setBaseURL(e.target.value);
+                                    setConnectionTested(false);
+                                    setConnectionSuccess(false);
+                                    clearFeedback();
+                                }}
+                                placeholder={defaults.baseURLPlaceholder}
+                            />
+                        </div>
 
-                <div className="form-group">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                        <label htmlFor="apiKey">API Key</label>
-                        {currentModelDocUrl && (
-                            <a
-                                className="label-action"
-                                href={currentModelDocUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                title={currentModelDocUrl}
-                            >
-                                {t('config.modelForm.getApiKey')}
-                                <OpenIcon size={11} />
-                            </a>
-                        )}
-                    </div>
-                    <div className="input-group">
-                        <input
-                            ref={apiKeyInputRef}
-                            type={showPassword ? 'text' : 'password'}
-                            id="apiKey"
-                            value={apiKey}
-                            onChange={(e) => {
-                                setApiKey(e.target.value.trim());
-                                setConnectionTested(false);
-                                setConnectionSuccess(false);
-                            }}
-                            placeholder={defaults.apiKeyProviderLabel
-                                ? t('config.modelForm.apiKeyPlaceholder', { provider: defaults.apiKeyProviderLabel })
-                                : t('config.modelForm.apiKeyPlaceholderGeneric')}
-                        />
-                        <span
-                            className={`input-icon ${showPassword ? 'hide-password' : 'show-password'}`}
-                            onClick={() => setShowPassword(!showPassword)}
-                        />
-                    </div>
-                    {/* <div className="description">您的 API 密钥，将安全存储在配置文件中</div> */}
-                </div>
-
-                <div className="form-group">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                        <label htmlFor="modelName">{t('config.modelForm.modelName')}</label>
-                        {!isEditing && (
-                            <span
-                                className="label-action"
-                                onClick={() => setIsManualInput(!isManualInput)}
-                            >
-                                {isManualInput ? t('config.modelForm.pickFromList') : t('config.modelForm.manualInput')}
-                            </span>
-                        )}
-                    </div>
-
-                    {!isManualInput ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                                <div style={{ flex: 1, minWidth: 0 }}>
-                                    <IconSelect
-                                        id="modelNameSelect"
-                                        value={selectedModel}
-                                        onChange={(value) => {
-                                            setSelectedModel(value);
-                                            setConnectionTested(false);
-                                            setConnectionSuccess(false);
-                                            const selectedModelData = availableModels.find(m => m.id === value);
-                                            if (selectedModelData?.recommended_max_tokens) {
-                                                setMaxTokens(String(selectedModelData.recommended_max_tokens));
-                                            }
-                                            setSelectedModelMaxTokens(selectedModelData?.max_tokens ?? null);
-                                            vscode.postMessage({ command: 'getModelAdapter', provider, modelName: value, baseURL });
-                                        }}
-                                        options={availableModels.map(model => ({
-                                            value: model.id,
-                                            label: model.name || model.id
-                                        }))}
-                                        disabled={availableModels.length === 0}
-                                        placeholder={t('config.modelForm.fetchFirstPlaceholder')}
-                                    />
-                                </div>
-                                <button
-                                    type="button"
-                                    className={`secondary ${isFetchingModels ? 'btn-loading' : ''}`}
-                                    onClick={handleFetchModels}
-                                    disabled={isFetchingModels}
-                                    style={{ whiteSpace: 'nowrap', padding: '10px 16px' }}
-                                >
-                                    {isFetchingModels && <span className="spinner" />}
-                                    {isFetchingModels ? t('config.modelForm.fetchingShort') : t('config.modelForm.fetchModels')}
-                                </button>
-                            </div>
-                            {fetchModelsFailed && availableModels.length === 0 && (
-                                <div className="description" style={{ marginTop: 0 }}>
-                                    {t('config.modelForm.fetchHelpBefore')}
-                                    <span
-                                        style={{ color: 'var(--vscode-textLink-foreground)', cursor: 'pointer', textDecoration: 'underline' }}
-                                        onClick={() => setIsManualInput(true)}
+                        <div className="form-group mm-subpage-full">
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                                <label htmlFor="apiKey">API Key</label>
+                                {currentModelDocUrl && (
+                                    <a
+                                        className="label-action"
+                                        href={currentModelDocUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        title={currentModelDocUrl}
                                     >
-                                        {t('config.modelForm.fetchHelpLink')}
+                                        {t('config.modelForm.getApiKey')}
+                                        <OpenIcon size={11} />
+                                    </a>
+                                )}
+                            </div>
+                            <div className="input-group">
+                                <input
+                                    ref={apiKeyInputRef}
+                                    type={showPassword ? 'text' : 'password'}
+                                    id="apiKey"
+                                    value={apiKey}
+                                    onChange={(e) => {
+                                        setApiKey(e.target.value.trim());
+                                        setConnectionTested(false);
+                                        setConnectionSuccess(false);
+                                        clearFeedback();
+                                    }}
+                                    placeholder={defaults.apiKeyProviderLabel
+                                        ? t('config.modelForm.apiKeyPlaceholder', { provider: defaults.apiKeyProviderLabel })
+                                        : t('config.modelForm.apiKeyPlaceholderGeneric')}
+                                />
+                                <span
+                                    className={`input-icon ${showPassword ? 'hide-password' : 'show-password'}`}
+                                    onClick={() => setShowPassword(!showPassword)}
+                                />
+                            </div>
+                        </div>
+
+                        <div className="form-group mm-subpage-full">
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                                <label htmlFor="modelName">{t('config.modelForm.modelName')}</label>
+                                {!isEditing && (
+                                    <span
+                                        className="label-action"
+                                        onClick={() => {
+                                            setIsManualInput(!isManualInput);
+                                            clearFeedback();
+                                        }}
+                                    >
+                                        {isManualInput ? t('config.modelForm.pickFromList') : t('config.modelForm.manualInput')}
                                     </span>
+                                )}
+                            </div>
+
+                            {!isManualInput ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                                        <div style={{ flex: 1, minWidth: 0 }}>
+                                            <IconSelect
+                                                id="modelNameSelect"
+                                                value={selectedModel}
+                                                onChange={(value) => {
+                                                    setSelectedModel(value);
+                                                    setConnectionTested(false);
+                                                    setConnectionSuccess(false);
+                                                    clearFeedback();
+                                                    const selectedModelData = availableModels.find(m => m.id === value);
+                                                    if (selectedModelData?.recommended_max_tokens) {
+                                                        setMaxTokens(String(selectedModelData.recommended_max_tokens));
+                                                    }
+                                                    setSelectedModelMaxTokens(selectedModelData?.max_tokens ?? null);
+                                                    vscode.postMessage({ command: 'getModelAdapter', provider, modelName: value, baseURL });
+                                                }}
+                                                options={availableModels.map(model => ({
+                                                    value: model.id,
+                                                    label: model.name || model.id
+                                                }))}
+                                                disabled={availableModels.length === 0}
+                                                placeholder={t('config.modelForm.fetchFirstPlaceholder')}
+                                            />
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className={`secondary ${isFetchingModels ? 'btn-loading' : ''}`}
+                                            onClick={handleFetchModels}
+                                            disabled={isFetchingModels}
+                                            style={{ whiteSpace: 'nowrap', padding: '10px 16px' }}
+                                        >
+                                            {isFetchingModels && <span className="spinner" />}
+                                            {isFetchingModels ? t('config.modelForm.fetchingShort') : t('config.modelForm.fetchModels')}
+                                        </button>
+                                    </div>
+                                    {fetchModelsFailed && availableModels.length === 0 && (
+                                        <div className="description" style={{ marginTop: 0 }}>
+                                            {t('config.modelForm.fetchHelpBefore')}
+                                            <span
+                                                style={{ color: 'var(--vscode-textLink-foreground)', cursor: 'pointer', textDecoration: 'underline' }}
+                                                onClick={() => setIsManualInput(true)}
+                                            >
+                                                {t('config.modelForm.fetchHelpLink')}
+                                            </span>
+                                        </div>
+                                    )}
                                 </div>
+                            ) : (
+                                <input
+                                    type="text"
+                                    id="modelName"
+                                    value={modelName}
+                                    onChange={(e) => {
+                                        setModelName(e.target.value);
+                                        setConnectionTested(false);
+                                        setConnectionSuccess(false);
+                                        clearFeedback();
+                                    }}
+                                    placeholder={defaults.defaultModel ? t('config.modelForm.modelNamePlaceholderExample', { model: defaults.defaultModel }) : t('config.modelForm.modelNamePlaceholder')}
+                                    disabled={isEditing}
+                                />
                             )}
                         </div>
-                    ) : (
-                        <input
-                            type="text"
-                            id="modelName"
-                            value={modelName}
-                            onChange={(e) => {
-                                setModelName(e.target.value);
-                                setConnectionTested(false);
-                                setConnectionSuccess(false);
-                            }}
-                            placeholder={defaults.defaultModel ? t('config.modelForm.modelNamePlaceholderExample', { model: defaults.defaultModel }) : t('config.modelForm.modelNamePlaceholder')}
-                            disabled={isEditing}
-                        />
-                    )}
 
-                </div>
-
-                <div className="form-group">
-                    <label htmlFor="adapt">{t('config.modelForm.apiType')}</label>
-                    <IconSelect
-                        id="adapt"
-                        value={adapt}
-                        onChange={(value) => setAdapt(value as AdapterType)}
-                        options={[
-                            { value: 'openai', label: t('config.modelForm.openaiFormat') },
-                            { value: 'anthropic', label: t('config.modelForm.anthropicFormat') }
-                        ]}
-                    />
-                </div>
-
-                <div className="form-group">
-                    <label htmlFor="thinkingHistoryPolicy">{t('config.modelForm.thinkingHistory')}</label>
-                    <IconSelect
-                        id="thinkingHistoryPolicy"
-                        value={thinkingHistoryPolicy}
-                        onChange={(value) => setThinkingHistoryPolicy(value as ThinkingHistoryPolicy)}
-                        options={THINKING_HISTORY_POLICY_OPTIONS.map(opt => ({ value: opt.value, label: t(opt.labelKey) }))}
-                    />
-                </div>
-
-                <div className="form-row">
-                    <div className="form-group">
-                        <label htmlFor="maxTokens">{t('config.modelForm.maxTokens')}</label>
-                        <IconSelect
-                            id="maxTokens"
-                            value={maxTokens}
-                            onChange={setMaxTokens}
-                            options={(defaults.maxTokensOptions ?? DEFAULT_MAX_TOKENS_OPTIONS).map(val => ({
-                                value: String(val),
-                                label: formatTokenCount(val),
-                                disabled: selectedModelMaxTokens !== null && val > selectedModelMaxTokens
-                            }))}
-                        />
+                        <div className="form-group mm-subpage-full">
+                            <label htmlFor="adapt">{t('config.modelForm.apiType')}</label>
+                            <IconSelect
+                                id="adapt"
+                                value={adapt}
+                                onChange={(value) => {
+                                    setAdapt(value as AdapterType);
+                                    setConnectionTested(false);
+                                    setConnectionSuccess(false);
+                                    clearFeedback();
+                                }}
+                                options={[
+                                    { value: 'openai', label: t('config.modelForm.openaiFormat') },
+                                    { value: 'anthropic', label: t('config.modelForm.anthropicFormat') }
+                                ]}
+                            />
+                        </div>
                     </div>
 
-                    <div className="form-group">
-                        <label htmlFor="contextLength">{t('config.modelForm.contextLength')}</label>
-                        <IconSelect
-                            id="contextLength"
-                            value={contextLength}
-                            onChange={setContextLength}
-                            options={(defaults.contextLengthOptions ?? DEFAULT_CONTEXT_LENGTH_OPTIONS).map(val => ({
-                                value: String(val),
-                                label: formatTokenCount(val)
-                            }))}
-                        />
-                    </div>
-                </div>
+                    <details className="mm-advanced">
+                        <summary>
+                            <span className="mm-adv-icon"><SlidersIcon size={16} /></span>
+                            <span>{t('config.models.advancedSettings')}</span>
+                            <span className="mm-advanced-summary">{advancedSummary}</span>
+                            <span className="mm-adv-chevron"><ChevronDownIcon size={14} /></span>
+                        </summary>
+                        <div className="mm-advanced-fields">
+                            <div className="form-group">
+                                <label htmlFor="thinkingHistoryPolicy">{t('config.modelForm.thinkingHistory')}</label>
+                                <IconSelect
+                                    id="thinkingHistoryPolicy"
+                                    value={thinkingHistoryPolicy}
+                                    onChange={(value) => setThinkingHistoryPolicy(value as ThinkingHistoryPolicy)}
+                                    options={THINKING_HISTORY_POLICY_OPTIONS.map(opt => ({ value: opt.value, label: t(opt.labelKey) }))}
+                                />
+                            </div>
 
-                <div className="button-group">
-                    <button
-                        type="button"
-                        className={`secondary ${testStatus.type === 'testing' ? 'btn-loading' : ''}`}
-                        onClick={handleTestConnection}
-                        disabled={testStatus.type === 'testing'}
-                    >
-                        {testStatus.type === 'testing' && <span className="spinner" />}
-                        {testStatus.type === 'testing' ? t('config.modelForm.testingShort') : t('config.modelForm.testConnection')}
-                    </button>
-                    <button
-                        type="submit"
-                        className={isSaving ? 'btn-loading' : ''}
-                        disabled={isSaving}
-                    >
-                        {isSaving && <span className="spinner" />}
-                        {isSaving ? (isEditing ? t('common.saving') : t('common.adding')) : (isEditing ? t('config.modelForm.saveChanges') : t('config.modelForm.addModel'))}
-                    </button>
-                    {isEditing && (
+                            <div className="form-group">
+                                <label htmlFor="maxTokens">{t('config.modelForm.maxTokens')}</label>
+                                <IconSelect
+                                    id="maxTokens"
+                                    value={maxTokens}
+                                    onChange={setMaxTokens}
+                                    options={(defaults.maxTokensOptions ?? DEFAULT_MAX_TOKENS_OPTIONS).map(val => ({
+                                        value: String(val),
+                                        label: formatTokenCount(val),
+                                        disabled: selectedModelMaxTokens !== null && val > selectedModelMaxTokens
+                                    }))}
+                                />
+                            </div>
+
+                            <div className="form-group">
+                                <label htmlFor="contextLength">{t('config.modelForm.contextLength')}</label>
+                                <IconSelect
+                                    id="contextLength"
+                                    value={contextLength}
+                                    onChange={setContextLength}
+                                    options={(defaults.contextLengthOptions ?? DEFAULT_CONTEXT_LENGTH_OPTIONS).map(val => ({
+                                        value: String(val),
+                                        label: formatTokenCount(val)
+                                    }))}
+                                />
+                            </div>
+                        </div>
+                    </details>
+
+                    <div className="mm-form-footer">
                         <button
                             type="button"
-                            className="secondary"
+                            className={`secondary mm-form-footer-left ${testStatus.type === 'testing' ? 'btn-loading' : ''}`}
+                            onClick={handleTestConnection}
+                            disabled={testStatus.type === 'testing'}
+                        >
+                            {testStatus.type === 'testing' ? <span className="spinner" /> : <ActivityIcon size={15} />}
+                            {testStatus.type === 'testing' ? t('config.modelForm.testingShort') : t('config.modelForm.testConnection')}
+                        </button>
+                        <button
+                            type="button"
+                            className="mm-plain-btn"
                             onClick={onCancelEdit}
                             disabled={isSaving}
                         >
                             {t('common.cancel')}
                         </button>
+                        <button
+                            type="submit"
+                            className={isSaving ? 'btn-loading' : ''}
+                            disabled={isSaving}
+                        >
+                            {isSaving && <span className="spinner" />}
+                            {isSaving ? (isEditing ? t('common.saving') : t('common.adding')) : (isEditing ? t('config.modelForm.saveChanges') : t('config.modelForm.addModel'))}
+                        </button>
+                    </div>
+
+                    {testStatus.type && (
+                        <div className={`test-status ${testStatus.type}`}>
+                            {testStatus.message}
+                        </div>
                     )}
-                </div>
 
-                {testStatus.type && (
-                    <div className={`test-status ${testStatus.type}`}>
-                        {testStatus.message}
-                    </div>
-                )}
-
-                {message.type && (
-                    <div className={`message ${message.type}`} style={{ display: 'flex' }}>
-                        {message.text}
-                    </div>
-                )}
-            </form>
+                    {message.type && (
+                        <div className={`message ${message.type}`} style={{ display: 'flex' }}>
+                            {message.text}
+                        </div>
+                    )}
+                </form>
+            </div>
         </div>
     );
 };

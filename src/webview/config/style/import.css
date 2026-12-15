@@ -238,16 +238,6 @@
 
 /* ===== 底栏 ===== */
 
-.import-summary {
-    flex: 1;
-    font-size: var(--s-font-base);
-    color: var(--vscode-descriptionForeground);
-}
-
-.import-modal .section-modal-footer {
-    align-items: center;
-}
-
 .import-start {
     display: inline-flex;
     align-items: center;

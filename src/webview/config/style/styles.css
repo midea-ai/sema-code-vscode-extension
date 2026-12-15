@@ -227,9 +227,11 @@ body {
     align-items: center;
     gap: var(--s-gap-sm);
     margin: 0;
-    font-size: var(--s-font-xl);
+    font-size: 18px;
     font-weight: 600;
+    line-height: 1.3;
     color: var(--vscode-foreground);
+    letter-spacing: -0.01em;
 }
 
 .page-subtitle {
@@ -945,131 +947,6 @@ button.small {
     cursor: help;
 }
 
-/* 默认权限档位行：左侧档位选择，右侧「详细配置」展开入口 */
-.perm-level-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 16px;
-}
-
-/* 「详细配置」文字按钮：点击展开/收起下方的跳过权限开关 */
-button[type="button"].perm-details-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 0;
-    border: none;
-    background: transparent;
-    box-shadow: none;
-    color: var(--vscode-descriptionForeground);
-    font-size: 12px;
-    font-weight: 400;
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-
-button[type="button"].perm-details-toggle:hover,
-button[type="button"].perm-details-toggle:active {
-    background: transparent;
-    box-shadow: none;
-    transform: none;
-    color: var(--vscode-foreground);
-}
-
-/* 箭头默认隐藏，悬浮按钮或已展开时才出现（占位保留，避免文字左右跳动） */
-.perm-details-toggle svg {
-    opacity: 0;
-    transition: opacity 0.15s ease, transform 0.2s ease;
-}
-
-.perm-details-toggle:hover svg,
-.perm-details-toggle:focus-visible svg,
-.perm-details-toggle.expanded svg {
-    opacity: 1;
-}
-
-.perm-details-toggle.expanded svg {
-    transform: rotate(90deg);
-}
-
-/* 默认权限档位：标签与选择框同行 */
-.perm-level-field {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.perm-level-field label {
-    margin-bottom: 0;
-    white-space: nowrap;
-}
-
-/* 界面语言 / 默认权限档位下拉（IconSelect）：与标签同行，宽度按内容而非撑满 */
-.perm-level-field .lang-select {
-    width: 130px;
-}
-
-.perm-level-field .perm-level-select {
-    width: 110px;
-}
-
-.perm-level-field button[type="button"].icon-select {
-    padding-top: 4px;
-    padding-bottom: 4px;
-}
-
-/* 选项带说明文字，弹层按内容撑开，不受按钮宽度限制 */
-.perm-level-field .icon-select-menu {
-    right: auto;
-    min-width: 100%;
-    width: max-content;
-    max-width: min(420px, calc(100vw - 48px));
-}
-
-/* 权限档位选项：档位名正文色，说明次级色，两者留出间距 */
-.perm-option-value {
-    margin-right: 10px;
-}
-
-/* 档位名后的徽标（如「默认」）紧跟档位名 */
-.perm-option-value .readonly-tab {
-    margin-left: 6px;
-    vertical-align: middle;
-}
-
-.perm-option-desc {
-    color: var(--vscode-descriptionForeground);
-}
-
-/* 说明文字较长，弹层内允许折行，避免被省略号截断 */
-.perm-level-field .icon-select-item-label {
-    white-space: normal;
-    overflow: visible;
-    text-overflow: clip;
-    line-height: 1.4;
-}
-
-/* 选中行有底色，说明文字跟随前景色以保住对比度 */
-.icon-select-item.selected .perm-option-desc {
-    color: inherit;
-    opacity: 0.8;
-}
-
-/* 窄面板时标签与选择框折成两行（断点与 .form-row 折单列一致） */
-@media (max-width: 600px) {
-    .perm-level-row {
-        align-items: flex-start;
-    }
-
-    .perm-level-field {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 6px;
-    }
-}
-
 /* 复选框样式 */
 
 /* 勾选框 / 单选框的选中色与开关按钮保持一致，不再用浏览器默认蓝 */
@@ -1114,100 +991,6 @@ input[type="radio"] {
     cursor: not-allowed;
 }
 
-/* 浏览器控制：开关下方一行状态 / 安装入口（正在启用… / 需安装 [Chrome 扩展]，链接挂在扩展名上） */
-.browser-control-hint {
-    margin-top: 6px;
-    font-size: 12px;
-    line-height: 1.4;
-    color: var(--vscode-descriptionForeground);
-}
-
-.browser-control-hint-link {
-    color: var(--vscode-textLink-foreground);
-    text-decoration: none;
-    cursor: pointer;
-}
-
-.browser-control-hint-link:hover {
-    text-decoration: underline;
-}
-
-.claw-display-section {
-    margin-bottom: 0;
-}
-
-/* 远程入口卡片上的小标签（推荐 / 已绑定）：共用尺寸与底色，只有文字色不同 */
-.claw-tag {
-    padding: 1px 6px;
-    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 8%, transparent);
-    border-radius: var(--s-radius-sm);
-    font-size: var(--s-font-xs);
-    line-height: 16px;
-}
-
-/* 推荐：低对比点缀，不抢平台名 */
-.claw-tag-recommend {
-    color: var(--vscode-descriptionForeground);
-}
-
-/* 已绑定 / 运行中：沿用成功色，仅靠文字色区分状态 */
-.claw-tag-active {
-    color: var(--s-color-success, #3a3);
-}
-
-.thinking-form-group {
-    display: flex;
-    align-items: center;
-    gap: 0;
-}
-
-.thinking-options {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.show-thinking-toggle[type="button"] {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 4px;
-    height: 16px;
-    line-height: 16px;
-    background: var(--s-btn-secondary-bg);
-    border: none;
-    border-radius: 2px;
-    font-size: 9px;
-    font-weight: 400;
-    color: var(--s-btn-secondary-fg);
-    cursor: pointer;
-    transition: all 0.15s;
-}
-
-/* 隐藏状态（当前显示 thinking，点击后隐藏）—— 灰色 */
-.show-thinking-toggle.hide {
-    background: var(--s-btn-secondary-bg);
-    color: var(--s-btn-secondary-fg);
-}
-
-/* 显示状态（当前隐藏 thinking，点击后显示）—— 比“隐藏”更浅的中性灰 */
-.show-thinking-toggle.show {
-    background: color-mix(in srgb, var(--s-btn-secondary-bg) 55%, var(--vscode-editor-background));
-    color: var(--vscode-descriptionForeground);
-}
-
-/* 悬浮时保持与未悬浮一致的背景，覆盖通用 button:hover 的蓝色背景与阴影/位移 */
-.show-thinking-toggle[type="button"]:hover {
-    background: var(--s-btn-secondary-bg);
-    box-shadow: none;
-    transform: none;
-    opacity: 0.85;
-}
-
-.show-thinking-toggle.show[type="button"]:hover {
-    background: color-mix(in srgb, var(--s-btn-secondary-bg) 55%, var(--vscode-editor-background));
-}
-
 /* 文本域样式 */
 textarea {
     width: 100%;
@@ -1231,6 +1014,10 @@ textarea:focus {
     outline: none;
     border-color: var(--vscode-focusBorder);
     box-shadow: 0 0 0 3px rgba(14, 99, 156, 0.1);
+}
+
+.system-config textarea {
+    resize: none;
 }
 
 /* 标签页导航样式 */

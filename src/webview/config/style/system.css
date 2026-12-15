@@ -1,0 +1,726 @@
+/* 系统设置页专用样式 */
+
+.system-config {
+    gap: 22px;
+}
+
+/* ===== 页头：左侧标题，右侧语言选择 ===== */
+.sys-page-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.sys-lang-select {
+    flex-shrink: 0;
+    min-width: 106px;
+}
+
+.sys-lang-select button[type="button"].icon-select {
+    height: 32px;
+    padding: 0 30px 0 11px;
+    gap: 7px;
+    border-radius: 8px;
+    border: 1px solid var(--s-card-border);
+    background-color: color-mix(in srgb, var(--vscode-foreground, #ccc) 5%, transparent);
+    font-size: 12.5px;
+    color: var(--vscode-foreground);
+    background-position: right 10px center;
+}
+
+.sys-lang-select button[type="button"].icon-select:hover {
+    background-color: color-mix(in srgb, var(--vscode-foreground, #ccc) 9%, transparent);
+    border-color: color-mix(in srgb, var(--vscode-foreground, #ccc) 24%, transparent);
+    background-position: right 10px center;
+}
+
+.sys-lang-select .icon-select-menu {
+    left: auto;
+    right: 0;
+    min-width: 132px;
+}
+
+.sys-lang-select .icon-select-item {
+    padding: 7px 12px;
+    font-size: 12.5px;
+}
+
+/* ===== 分组区块与卡片容器 ===== */
+.sys-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.sys-section-title {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: color-mix(in srgb, var(--vscode-foreground, #ccc) 78%, var(--vscode-descriptionForeground));
+}
+
+.sys-card {
+    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 3.5%, var(--vscode-editor-background));
+    border: 1px solid var(--s-card-border);
+    border-radius: 12px;
+}
+
+.sys-card-divider {
+    height: 1px;
+    margin: 0 20px;
+    background: color-mix(in srgb, var(--s-card-border) 75%, transparent);
+}
+
+/* ===== 设置行 ===== */
+.sys-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 15px 20px;
+    transition: opacity 0.15s ease;
+}
+
+.sys-row.is-disabled {
+    opacity: 0.5;
+}
+
+.sys-row-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex: 1;
+    min-width: 0;
+}
+
+.sys-row-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    color: var(--vscode-descriptionForeground);
+    flex-shrink: 0;
+}
+
+.sys-row-text {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.sys-row-title {
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--vscode-foreground);
+}
+
+.sys-row-desc {
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--vscode-descriptionForeground);
+}
+
+.sys-row-link {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--vscode-textLink-foreground, #4eabff);
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.sys-row-link:hover {
+    text-decoration: underline;
+}
+
+.sys-row-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+}
+
+/* 思考过程展开/折叠下拉 */
+.sys-thinking-select {
+    min-width: 102px;
+}
+
+.sys-thinking-select button[type="button"].icon-select {
+    height: 30px;
+    padding: 0 28px 0 11px;
+    border-radius: 7px;
+    border: 1px solid var(--s-card-border);
+    background-color: color-mix(in srgb, var(--vscode-foreground, #ccc) 6%, transparent);
+    font-size: 12px;
+    color: var(--vscode-foreground);
+    background-position: right 9px center;
+}
+
+.sys-thinking-select button[type="button"].icon-select:hover {
+    background-color: color-mix(in srgb, var(--vscode-foreground, #ccc) 10%, transparent);
+    border-color: color-mix(in srgb, var(--vscode-foreground, #ccc) 24%, transparent);
+    background-position: right 9px center;
+}
+
+.sys-thinking-select .icon-select-menu {
+    left: auto;
+    right: 0;
+    min-width: 120px;
+}
+
+.sys-thinking-select .icon-select-item {
+    padding: 6px 12px;
+    font-size: 12px;
+}
+
+/* ===== 胶囊开关 ===== */
+.sys-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 32px;
+    height: 18px;
+    margin-bottom: 0;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.sys-switch input {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+    margin: 0;
+    padding: 0;
+    pointer-events: none;
+}
+
+.sys-switch-track {
+    position: relative;
+    width: 32px;
+    height: 18px;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 22%, transparent);
+    transition: background-color 0.2s ease, opacity 0.2s ease;
+}
+
+.sys-switch-track::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--s-switch-thumb-bg, #ffffff);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+    transition: transform 0.2s ease;
+}
+
+.sys-switch input:checked + .sys-switch-track {
+    background: var(--s-switch-active-bg, #2e83d2);
+}
+
+.sys-switch input:checked + .sys-switch-track::before {
+    transform: translateX(14px);
+}
+
+.sys-switch input:focus-visible + .sys-switch-track {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 2px;
+}
+
+.sys-switch.is-disabled {
+    cursor: not-allowed;
+}
+
+.sys-switch.is-disabled .sys-switch-track {
+    cursor: not-allowed;
+}
+
+.sys-switch.is-busy {
+    cursor: progress;
+}
+
+.sys-switch.is-busy .sys-switch-track {
+    cursor: progress;
+    opacity: 0.65;
+}
+
+/* ===== 权限设置卡片 ===== */
+.sys-perm-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 20px;
+}
+
+.sys-perm-level {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.sys-perm-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 0;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--vscode-foreground);
+    white-space: nowrap;
+}
+
+.sys-perm-select {
+    width: 118px;
+    flex-shrink: 0;
+}
+
+.sys-perm-select button[type="button"].icon-select {
+    height: 32px;
+    padding: 0 30px 0 12px;
+    border-radius: 8px;
+    border: 1px solid var(--s-card-border);
+    background-color: color-mix(in srgb, var(--vscode-foreground, #ccc) 5%, transparent);
+    font-size: 12.5px;
+    color: var(--vscode-foreground);
+    background-position: right 10px center;
+}
+
+.sys-perm-select button[type="button"].icon-select:hover {
+    background-color: color-mix(in srgb, var(--vscode-foreground, #ccc) 9%, transparent);
+    border-color: color-mix(in srgb, var(--vscode-foreground, #ccc) 24%, transparent);
+    background-position: right 10px center;
+}
+
+.sys-perm-select .icon-select-menu {
+    right: auto;
+    left: 0;
+    min-width: 100%;
+    width: max-content;
+    max-width: min(420px, calc(100vw - 48px));
+}
+
+.sys-perm-select .icon-select-item-label {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.4;
+}
+
+.sys-perm-option-value {
+    margin-right: 10px;
+    font-weight: 500;
+}
+
+.sys-perm-option-desc {
+    color: var(--vscode-descriptionForeground);
+}
+
+.icon-select-item.selected .sys-perm-option-desc {
+    color: inherit;
+    opacity: 0.8;
+}
+
+button[type="button"].sys-perm-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 2px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--vscode-descriptionForeground);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+    box-shadow: none;
+    transform: none;
+    transition: color 0.15s ease;
+}
+
+button[type="button"].sys-perm-toggle:hover,
+button[type="button"].sys-perm-toggle:active {
+    background: transparent;
+    color: var(--vscode-foreground);
+    box-shadow: none;
+    transform: none;
+}
+
+.sys-perm-chevron {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s ease;
+}
+
+.sys-perm-toggle.expanded .sys-perm-chevron {
+    transform: rotate(180deg);
+}
+
+/* 展开的跳过权限检查明细：按卡片内容宽度自适应 2 列 / 1 列 */
+.sys-perm-details {
+    container-type: inline-size;
+    padding: 16px 20px 20px;
+    border-top: 1px solid color-mix(in srgb, var(--s-card-border) 75%, transparent);
+}
+
+.sys-perm-subtitle {
+    margin: 0 0 16px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--vscode-descriptionForeground);
+}
+
+.sys-perm-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+    row-gap: 16px;
+}
+
+/* 窄容器自动切回一行 1 个选项 */
+@container (max-width: 420px) {
+    .sys-perm-grid {
+        grid-template-columns: 1fr;
+        row-gap: 14px;
+    }
+}
+
+/* 不支持容器查询的环境（旧 JCEF）退化为按视口宽度判断 */
+@supports not (container-type: inline-size) {
+    @media (max-width: 640px) {
+        .sys-perm-grid {
+            grid-template-columns: 1fr;
+            row-gap: 14px;
+        }
+    }
+}
+
+/* 自定义圆角复选框 */
+.sys-checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 0;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.4;
+    color: var(--vscode-foreground);
+    cursor: pointer;
+    user-select: none;
+    min-width: 0;
+}
+
+.sys-checkbox input[type="checkbox"] {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+    margin: 0;
+    padding: 0;
+    pointer-events: none;
+}
+
+.sys-checkbox-box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    border-radius: 4px;
+    border: 1.5px solid color-mix(in srgb, var(--vscode-foreground, #ccc) 28%, transparent);
+    background: transparent;
+    color: #ffffff;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.sys-checkbox:hover .sys-checkbox-box {
+    border-color: color-mix(in srgb, var(--vscode-foreground, #ccc) 45%, transparent);
+}
+
+.sys-checkbox input[type="checkbox"]:checked + .sys-checkbox-box {
+    background: var(--s-switch-active-bg, #2e83d2);
+    border-color: var(--s-switch-active-bg, #2e83d2);
+}
+
+.sys-checkbox input[type="checkbox"]:focus-visible + .sys-checkbox-box {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 2px;
+}
+
+.sys-checkbox-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ===== 提示词设置卡片 ===== */
+.sys-prompt-card {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 18px 20px 20px;
+}
+
+.sys-prompt-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sys-prompt-label {
+    margin-bottom: 0;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--vscode-foreground);
+}
+
+.sys-textarea-wrap {
+    position: relative;
+    border: 1px solid var(--s-input-border);
+    border-radius: 10px;
+    background: var(--vscode-input-background);
+    transition: border-color 0.15s ease;
+}
+
+.sys-textarea-wrap:focus-within {
+    border-color: var(--vscode-focusBorder);
+}
+
+.system-config textarea.sys-textarea {
+    display: block;
+    width: 100%;
+    padding: 12px 14px 30px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--vscode-input-foreground);
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.55;
+    resize: none;
+    min-height: 76px;
+    box-shadow: none;
+}
+
+.system-config textarea.sys-textarea::placeholder {
+    color: var(--vscode-input-placeholderForeground);
+}
+
+.system-config textarea.sys-textarea:focus {
+    outline: none;
+    border: none;
+    box-shadow: none;
+}
+
+.sys-textarea-counter {
+    position: absolute;
+    right: 14px;
+    bottom: 9px;
+    font-size: 11.5px;
+    line-height: 1;
+    color: var(--vscode-descriptionForeground);
+    opacity: 0.85;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    user-select: none;
+}
+
+.sys-textarea-counter.is-warn {
+    color: var(--s-color-danger, #ef4444);
+    opacity: 1;
+}
+
+.sys-prompt-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 34px;
+}
+
+.sys-save-feedback {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    flex: 1;
+}
+
+.sys-save-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    line-height: 1.4;
+    user-select: none;
+}
+
+.sys-save-status.is-success {
+    color: var(--s-color-success, #10b981);
+}
+
+.sys-save-status.is-error {
+    color: var(--s-color-danger, #ef4444);
+    user-select: text;
+}
+
+.sys-save-status-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.sys-prompt-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+button[type="button"].sys-btn-cancel {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 34px;
+    padding: 0 14px;
+    border: 1px solid var(--s-card-border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--vscode-foreground);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: none;
+    transform: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+button[type="button"].sys-btn-cancel:hover:not(:disabled),
+button[type="button"].sys-btn-cancel:active:not(:disabled) {
+    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 9%, transparent);
+    border-color: color-mix(in srgb, var(--vscode-foreground, #ccc) 22%, transparent);
+    box-shadow: none;
+    transform: none;
+}
+
+button[type="button"].sys-btn-save {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 34px;
+    padding: 0 16px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: none;
+    transform: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+button[type="button"].sys-btn-save:hover:not(:disabled),
+button[type="button"].sys-btn-save:active:not(:disabled) {
+    background: var(--vscode-button-hoverBackground);
+    box-shadow: none;
+    transform: none;
+}
+
+button[type="button"].sys-btn-save:disabled {
+    opacity: 1;
+    cursor: default;
+    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 9%, transparent);
+    border-color: var(--s-card-border);
+    color: var(--vscode-descriptionForeground);
+}
+
+/* ===== 页底重置操作 ===== */
+.sys-page-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+}
+
+button[type="button"].sys-reset-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 34px;
+    padding: 0 16px;
+    border: 1px solid var(--s-card-border);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 6%, transparent);
+    color: var(--vscode-foreground);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: none;
+    transform: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+button[type="button"].sys-reset-btn:hover,
+button[type="button"].sys-reset-btn:active {
+    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 12%, transparent);
+    border-color: color-mix(in srgb, var(--vscode-foreground, #ccc) 22%, transparent);
+    box-shadow: none;
+    transform: none;
+}
+
+/* ===== 窄屏微调 ===== */
+@media (max-width: 520px) {
+    .sys-row {
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 14px 16px;
+    }
+
+    .sys-row-controls {
+        margin-left: auto;
+    }
+
+    .sys-card-divider {
+        margin: 0 16px;
+    }
+
+    .sys-perm-header {
+        padding: 14px 16px;
+    }
+
+    .sys-perm-details {
+        padding: 14px 16px 18px;
+    }
+
+    .sys-prompt-card {
+        padding: 16px;
+    }
+}

@@ -1,0 +1,1036 @@
+/* 模型管理页与独立添加/编辑子页样式 */
+
+.mm-root {
+    --mm-panel: color-mix(in srgb, var(--vscode-foreground, #e5e7eb) 3.5%, var(--vscode-editor-background, #101215));
+    --mm-soft: color-mix(in srgb, var(--vscode-foreground, #e5e7eb) 6%, var(--vscode-editor-background, #101215));
+    --mm-rim: color-mix(in srgb, var(--vscode-panel-border, #2b3037) 95%, transparent);
+    --mm-line: color-mix(in srgb, var(--vscode-panel-border, #262a30) 75%, transparent);
+    --mm-text: var(--vscode-foreground, #f2f4f8);
+    --mm-sub: var(--vscode-descriptionForeground, #9aa2b1);
+    --mm-dim: color-mix(in srgb, var(--vscode-descriptionForeground, #929aa7) 82%, transparent);
+    --mm-accent: var(--vscode-textLink-foreground, #72b6ff);
+    --mm-primary: var(--vscode-button-background, #2569d9);
+    --mm-primary-fg: var(--vscode-button-foreground, #ffffff);
+    --mm-radius: 13px;
+    --mm-row-height: 52px;
+
+    container-type: inline-size;
+    position: relative;
+    color: var(--mm-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.mm-root *,
+.mm-subpage * {
+    box-sizing: border-box;
+}
+
+/* 覆盖全局 button[type="button"] 的默认蓝底样式，让模型管理页内按钮各自受控（排除 IconSelect） */
+.mm-root button[type="button"]:not(.icon-select),
+.mm-subpage .mm-back-btn,
+.mm-subpage .mm-plain-btn,
+.mm-menu button[type="button"] {
+    background: transparent;
+    color: inherit;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+    font-weight: 500;
+    transform: none;
+}
+
+.mm-root button[type="button"]:not(.icon-select):hover,
+.mm-subpage .mm-back-btn:hover,
+.mm-subpage .mm-plain-btn:hover,
+.mm-menu button[type="button"]:hover {
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+}
+
+/* ===== 页头 ===== */
+.mm-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.mm-root button[type="button"].mm-primary-btn,
+.mm-subpage button.mm-primary-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 550;
+    white-space: nowrap;
+    background: var(--mm-primary);
+    color: var(--mm-primary-fg);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    transition: filter 0.15s ease, background 0.15s ease;
+}
+
+.mm-root button[type="button"].mm-primary-btn:hover,
+.mm-subpage button.mm-primary-btn:hover {
+    background: var(--vscode-button-hoverBackground, var(--mm-primary));
+    filter: brightness(1.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.mm-root button[type="button"].mm-secondary-btn,
+.mm-subpage button.mm-secondary-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    background: var(--mm-soft);
+    border: 1px solid var(--mm-rim);
+    color: var(--mm-text);
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.mm-root button[type="button"].mm-secondary-btn:hover,
+.mm-subpage button.mm-secondary-btn:hover {
+    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 11%, var(--vscode-editor-background));
+    border-color: color-mix(in srgb, var(--vscode-foreground, #ccc) 24%, transparent);
+}
+
+/* ===== 顶部任务卡片（主会话 / 快速任务 / 生图模型） ===== */
+.mm-roles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin: 20px 0 24px;
+}
+
+.mm-roles.mm-two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-bottom: 8px;
+}
+
+.mm-roles.mm-one {
+    grid-template-columns: 1fr;
+}
+
+/* 角色语义色：主会话（黄）、快速任务（紫）、生图模型（青绿） */
+.mm-role-main {
+    --mm-hue: #f6c453;
+    --mm-art-hue: #f6c453;
+    --mm-wash: #e5a01d;
+    --mm-art-accent: #fff7dc;
+}
+
+.mm-role-quick {
+    --mm-hue: #baa0ff;
+    --mm-art-hue: #baa0ff;
+    --mm-wash: #9460fb;
+    --mm-art-accent: #e3d6ff;
+}
+
+.mm-role-image {
+    --mm-hue: #63debf;
+    --mm-art-hue: #63debf;
+    --mm-wash: #24d1a5;
+    --mm-art-accent: #c6ffef;
+}
+
+/* 浅色主题下加深标签文字色以保证对比度，同时保持卡片装饰插画鲜明 */
+.vscode-light .mm-role-main,
+.vscode-high-contrast-light .mm-role-main {
+    --mm-hue: #b77400;
+    --mm-art-hue: #e5a01d;
+    --mm-wash: #f5b427;
+    --mm-art-accent: #fffbeb;
+}
+
+.vscode-light .mm-role-quick,
+.vscode-high-contrast-light .mm-role-quick {
+    --mm-hue: #6f42c1;
+    --mm-art-hue: #8b5cf6;
+    --mm-wash: #8b5cf6;
+    --mm-art-accent: #f3ecff;
+}
+
+.vscode-light .mm-role-image,
+.vscode-high-contrast-light .mm-role-image {
+    --mm-hue: #0f8a6c;
+    --mm-art-hue: #14b88a;
+    --mm-wash: #14b88a;
+    --mm-art-accent: #e6fff8;
+}
+
+.mm-role {
+    position: relative;
+    padding: 17px 16px 15px;
+    border: 1px solid color-mix(in srgb, var(--mm-rim), var(--mm-wash) 18%);
+    border-radius: var(--mm-radius);
+    background: var(--mm-panel);
+    min-width: 0;
+}
+
+/* 卡片底色光晕与右上角装饰插画独立裁剪，避免截断 IconSelect 下拉菜单 */
+.mm-role-bg {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    overflow: hidden;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 94% 0%, color-mix(in srgb, var(--mm-wash) 16%, transparent), transparent 70%);
+}
+
+.mm-art {
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 82px;
+    height: 66px;
+    pointer-events: none;
+    color: var(--mm-art-hue);
+    background-image: radial-gradient(color-mix(in srgb, var(--mm-art-hue) 24%, transparent) 0.85px, transparent 1px);
+    background-size: 9px 9px;
+    mask-image: linear-gradient(to left, black 64%, transparent), linear-gradient(to top, transparent, black 24%);
+    -webkit-mask-image: linear-gradient(to left, black 64%, transparent), linear-gradient(to top, transparent, black 24%);
+    mask-composite: intersect;
+    -webkit-mask-composite: source-in;
+}
+
+.mm-art svg {
+    width: 50px;
+    height: 49px;
+    position: absolute;
+    right: 8px;
+    top: 5px;
+    filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--mm-wash) 26%, transparent));
+}
+
+.mm-role-title {
+    position: relative;
+    margin: 0;
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 600;
+    color: var(--mm-text);
+}
+
+.mm-role-desc {
+    position: relative;
+    margin: 3px 0 15px;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--mm-sub);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mm-role-select {
+    position: relative;
+    min-width: 0;
+}
+
+.mm-role-select button[type="button"].icon-select {
+    height: 36px;
+    padding: 0 32px 0 10px;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--mm-rim) 100%, var(--vscode-foreground) 8%);
+    background-color: color-mix(in srgb, var(--vscode-editor-background, #101318) 85%, transparent);
+    background-position: right 10px center;
+    font-size: 13px;
+    color: var(--mm-text);
+}
+
+.mm-role-select button[type="button"].icon-select:hover {
+    border-color: var(--mm-hue);
+    background-color: var(--vscode-input-background, color-mix(in srgb, var(--vscode-editor-background) 70%, var(--vscode-foreground) 6%));
+    background-position: right 10px center;
+}
+
+.mm-role-select .icon-select-menu {
+    border-radius: 8px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.mm-role-select .icon-select-item {
+    padding: 7px 12px;
+    font-size: 13px;
+}
+
+/* ===== 可选「添加生图模型（可选）」入口 ===== */
+.mm-optional {
+    display: flex;
+    align-items: center;
+    margin: 0 0 18px 2px;
+}
+
+.mm-root button[type="button"].mm-optional-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 30px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: color-mix(in srgb, var(--mm-text) 78%, var(--mm-sub));
+    border-radius: 6px;
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+
+.mm-root button[type="button"].mm-optional-btn small {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--mm-sub);
+}
+
+.mm-root button[type="button"].mm-optional-btn:hover {
+    color: var(--mm-accent);
+}
+
+.mm-root button[type="button"].mm-optional-btn:hover span {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+/* ===== 列表工具栏（标题或 Tab + 搜索框） ===== */
+.mm-tools {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.mm-list-title {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 600;
+    color: var(--mm-text);
+}
+
+.mm-list-title span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11.5px;
+    line-height: 19px;
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 6px;
+    color: var(--mm-sub);
+    background: var(--mm-soft);
+    font-weight: 550;
+}
+
+.mm-tabs {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+}
+
+.mm-root button[type="button"].mm-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 34px;
+    font-size: 14.5px;
+    font-weight: 500;
+    color: var(--mm-sub);
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+
+.mm-root button[type="button"].mm-tab:hover {
+    color: var(--mm-text);
+}
+
+.mm-root button[type="button"].mm-tab.is-active {
+    color: var(--mm-text);
+    font-weight: 600;
+}
+
+.mm-root button[type="button"].mm-tab.is-active::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -3px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--mm-accent);
+}
+
+.mm-tab-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    line-height: 19px;
+    font-weight: 550;
+    background: var(--mm-soft);
+    color: var(--mm-sub);
+}
+
+.mm-root button[type="button"].mm-tab.is-active .mm-tab-count {
+    background: color-mix(in srgb, var(--mm-accent) 16%, transparent);
+    color: var(--mm-accent);
+}
+
+.mm-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    width: clamp(190px, 28cqw, 248px);
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--mm-rim);
+    background: transparent;
+    color: var(--mm-dim);
+    margin: 0;
+    font-weight: 400;
+    transition: border-color 0.15s ease;
+}
+
+.mm-search:focus-within {
+    border-color: var(--mm-accent);
+}
+
+.mm-search input {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--mm-text);
+    font-size: 12.5px;
+    box-shadow: none;
+}
+
+.mm-search input:focus {
+    border-color: transparent;
+    box-shadow: none;
+}
+
+.mm-search input::placeholder {
+    color: var(--mm-dim);
+}
+
+/* ===== 模型列表卡片表格 ===== */
+.mm-grid {
+    border: 1px solid var(--mm-rim);
+    background: transparent;
+    border-radius: var(--mm-radius);
+    overflow: hidden;
+}
+
+.mm-row {
+    display: grid;
+    grid-template-columns: minmax(0, 2.35fr) minmax(105px, 1fr) 72px;
+    align-items: center;
+    column-gap: 12px;
+    padding: 7px 14px 7px 18px;
+    min-height: var(--mm-row-height);
+    border-top: 1px solid var(--mm-line);
+    font-size: 13px;
+    transition: background-color 0.14s ease;
+}
+
+.mm-row:not(.mm-head):hover {
+    background: var(--vscode-list-hoverBackground);
+}
+
+.mm-row.model-row-draggable {
+    cursor: grab;
+}
+
+.mm-row.model-row-dragging {
+    opacity: 0.45;
+}
+
+.mm-row.model-row-drag-before {
+    box-shadow: inset 0 2px 0 0 var(--vscode-focusBorder, var(--mm-accent));
+}
+
+.mm-row.model-row-drag-after {
+    box-shadow: inset 0 -2px 0 0 var(--vscode-focusBorder, var(--mm-accent));
+}
+
+.mm-head {
+    min-height: 38px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--mm-sub);
+    background: var(--vscode-list-hoverBackground);
+    border-top: 0;
+}
+
+.mm-head span:last-child {
+    text-align: center;
+}
+
+.mm-name-cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 400;
+    color: var(--mm-text);
+}
+
+.mm-row-logo {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    display: block;
+}
+
+.mm-name-with-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-width: 0;
+}
+
+.mm-model-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    line-height: 20px;
+}
+
+.mm-tags {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.mm-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-size: 11px;
+    line-height: 17px;
+    font-weight: 500;
+    white-space: nowrap;
+    color: var(--mm-hue);
+    background: color-mix(in srgb, var(--mm-wash) 16%, transparent);
+}
+
+.mm-provider {
+    color: var(--mm-text);
+    font-size: 13px;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+}
+
+.mm-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+}
+
+.mm-root button[type="button"].mm-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    color: var(--mm-sub);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.mm-root button[type="button"].mm-icon-btn:hover,
+.mm-root button[type="button"].mm-icon-btn[aria-expanded="true"] {
+    color: var(--mm-text);
+    background: color-mix(in srgb, var(--vscode-foreground, #fff) 10%, transparent);
+}
+
+/* 空状态 */
+.mm-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 40px 16px;
+    text-align: center;
+    color: var(--mm-sub);
+}
+
+.mm-empty h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--mm-text);
+}
+
+.mm-empty p {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--mm-sub);
+}
+
+/* ===== 悬浮下拉菜单（角色选择器 & 行更多操作共用） ===== */
+.mm-menu {
+    position: fixed;
+    z-index: 1000;
+    padding: 5px;
+    border-radius: 11px;
+    border: 1px solid color-mix(in srgb, var(--vscode-panel-border, #3a404a) 95%, var(--vscode-foreground) 8%);
+    background: var(--vscode-menu-background, var(--vscode-sideBar-background, #1d2127));
+    color: var(--vscode-menu-foreground, var(--vscode-foreground, #f2f4f8));
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.24);
+    max-height: min(360px, calc(100vh - 24px));
+    overflow-y: auto;
+}
+
+.mm-menu button[type="button"].mm-menu-item {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 9px;
+    width: 100%;
+    min-height: 36px;
+    padding: 8px 10px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 450;
+    text-align: left;
+    color: inherit;
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.mm-menu button[type="button"].mm-menu-item:hover {
+    background: var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.08));
+}
+
+.mm-menu button[type="button"].mm-menu-item.is-current {
+    background: color-mix(in srgb, var(--vscode-button-background, #2569d9) 22%, transparent);
+    color: var(--vscode-textLink-foreground, #9bccff);
+}
+
+.mm-menu button[type="button"].mm-menu-item.is-danger {
+    color: var(--vscode-errorForeground, #f48771);
+}
+
+.mm-menu button[type="button"].mm-menu-item.is-danger:hover {
+    background: color-mix(in srgb, var(--vscode-errorForeground, #f48771) 12%, transparent);
+}
+
+.mm-menu-option {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.mm-menu-option-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mm-menu-option small {
+    display: block;
+    font-size: 11px;
+    color: var(--vscode-descriptionForeground, #9aa2b1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mm-menu-check {
+    flex-shrink: 0;
+    color: var(--vscode-textLink-foreground, #72b6ff);
+}
+
+.mm-menu-divider {
+    border: 0;
+    border-top: 1px solid var(--vscode-panel-border, #353b43);
+    margin: 4px 6px;
+}
+
+/* ===== 独立子页：添加模型 / 编辑模型 / 添加生图模型 / 编辑生图模型 ===== */
+.mm-subpage {
+    max-width: 720px;
+    margin: 0 auto;
+}
+
+.mm-subpage button[type="button"].mm-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 12px;
+    min-height: 28px;
+    font-size: 13px;
+    color: var(--vscode-descriptionForeground);
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+
+.mm-subpage button[type="button"].mm-back-btn:hover {
+    color: var(--vscode-foreground);
+}
+
+.mm-subpage-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.mm-subpage-card {
+    background: color-mix(in srgb, var(--vscode-foreground, #e5e7eb) 3%, var(--vscode-editor-background));
+    border: 1px solid var(--s-card-border);
+    border-radius: 13px;
+    padding: 24px 26px;
+    box-shadow: var(--s-card-shadow);
+}
+
+.mm-subpage-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.mm-subpage-grid .form-group {
+    margin-bottom: 0;
+}
+
+.mm-subpage-full {
+    grid-column: 1 / -1;
+}
+
+/* 高级设置折叠块 */
+.mm-advanced {
+    margin-top: 20px;
+    border-top: 1px solid var(--s-card-border);
+}
+
+.mm-advanced summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 16px;
+    font-size: 13px;
+    font-weight: 550;
+    color: var(--vscode-foreground);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+
+.mm-advanced summary::-webkit-details-marker {
+    display: none;
+}
+
+.mm-advanced summary .mm-adv-icon {
+    display: inline-flex;
+    color: var(--vscode-descriptionForeground);
+}
+
+.mm-advanced summary .mm-adv-chevron {
+    display: inline-flex;
+    color: var(--vscode-descriptionForeground);
+    transition: transform 0.15s ease;
+}
+
+.mm-advanced[open] summary .mm-adv-chevron {
+    transform: rotate(180deg);
+}
+
+.mm-advanced-summary {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--vscode-descriptionForeground);
+}
+
+.mm-advanced-fields {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    padding-top: 16px;
+}
+
+.mm-advanced-fields .form-group {
+    margin-bottom: 0;
+}
+
+/* 表单底部操作栏 */
+.mm-form-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 22px;
+    padding-top: 18px;
+    border-top: 1px solid var(--s-card-border);
+    flex-wrap: wrap;
+}
+
+.mm-form-footer-left {
+    margin-right: auto;
+}
+
+.mm-subpage button[type="button"].mm-plain-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 0 12px;
+    font-size: 13px;
+    color: var(--vscode-descriptionForeground);
+    cursor: pointer;
+    border-radius: 8px;
+    transition: color 0.15s ease;
+}
+
+.mm-subpage button[type="button"].mm-plain-btn:hover {
+    color: var(--vscode-foreground);
+}
+
+.mm-subpage .mm-form-footer button[type="submit"],
+.mm-subpage .mm-form-footer button[type="button"].secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 16px;
+    border-radius: 8px;
+}
+
+/* ===== 容器响应式适配 ===== */
+/* 选项卡片三档（宽：一行多卡 / 中：单行显示 / 最窄：仅图标+选项） */
+
+/* 中档（三卡）：<= 580px 折成单列横向条；两卡仍保持一行两列 */
+@container (max-width: 580px) {
+    .mm-roles:not(.mm-two) {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+
+    .mm-roles:not(.mm-two) .mm-role {
+        display: grid;
+        grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr);
+        align-items: center;
+        column-gap: 12px;
+        padding: 12px 12px 12px 58px;
+    }
+
+    .mm-roles:not(.mm-two) .mm-role-bg {
+        background: linear-gradient(110deg, color-mix(in srgb, var(--mm-wash) 10%, var(--mm-panel)), var(--mm-panel) 65%);
+    }
+
+    .mm-roles:not(.mm-two) .mm-art {
+        top: 50%;
+        transform: translateY(-50%);
+        left: 6px;
+        right: auto;
+        width: 46px;
+        height: 46px;
+        background: none;
+        mask-image: none;
+        -webkit-mask-image: none;
+    }
+
+    .mm-roles:not(.mm-two) .mm-art svg {
+        width: 42px;
+        height: 42px;
+        top: 2px;
+        right: 2px;
+    }
+
+    .mm-roles:not(.mm-two) .mm-role-title {
+        font-size: 14px;
+        line-height: 20px;
+    }
+
+    .mm-roles:not(.mm-two) .mm-role-desc {
+        margin: 2px 0 0;
+        font-size: 11px;
+    }
+
+    .mm-roles:not(.mm-two) .mm-role-select {
+        grid-column: 2;
+        grid-row: 1 / 3;
+    }
+}
+
+/* 列表容器 <= 520px 切紧凑两行 */
+@container (max-width: 520px) {
+    .mm-head {
+        display: none;
+    }
+
+    .mm-list .mm-row:first-child {
+        border-top: none;
+    }
+
+    .mm-row {
+        grid-template-columns: minmax(0, 1fr) 68px;
+        row-gap: 2px;
+        padding: 10px 10px 10px 14px;
+    }
+
+    .mm-name-cell {
+        grid-row: 1;
+        grid-column: 1;
+    }
+
+    .mm-provider {
+        grid-row: 2;
+        grid-column: 1;
+        font-size: 12px;
+        color: var(--mm-sub);
+        padding-left: 22px;
+    }
+
+    .mm-actions {
+        grid-row: 1 / 3;
+        grid-column: 2;
+    }
+}
+
+/* 中档（两卡）：<= 460px 再折成单列横向条 */
+@container (max-width: 460px) {
+    .mm-roles.mm-two {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+
+    .mm-roles.mm-two .mm-role {
+        display: grid;
+        grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr);
+        align-items: center;
+        column-gap: 12px;
+        padding: 12px 12px 12px 58px;
+    }
+
+    .mm-roles.mm-two .mm-role-bg {
+        background: linear-gradient(110deg, color-mix(in srgb, var(--mm-wash) 10%, var(--mm-panel)), var(--mm-panel) 65%);
+    }
+
+    .mm-roles.mm-two .mm-art {
+        top: 50%;
+        transform: translateY(-50%);
+        left: 6px;
+        right: auto;
+        width: 46px;
+        height: 46px;
+        background: none;
+        mask-image: none;
+        -webkit-mask-image: none;
+    }
+
+    .mm-roles.mm-two .mm-art svg {
+        width: 42px;
+        height: 42px;
+        top: 2px;
+        right: 2px;
+    }
+
+    .mm-roles.mm-two .mm-role-title {
+        font-size: 14px;
+        line-height: 20px;
+    }
+
+    .mm-roles.mm-two .mm-role-desc {
+        margin: 2px 0 0;
+        font-size: 11px;
+    }
+
+    .mm-roles.mm-two .mm-role-select {
+        grid-column: 2;
+        grid-row: 1 / 3;
+    }
+
+    .mm-tools {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+
+    .mm-search {
+        width: 100%;
+    }
+}
+
+/* 最窄档：<= 380px 只保留左侧图标与模型选项 */
+@container (max-width: 380px) {
+    .mm-root .mm-roles .mm-role {
+        display: flex;
+        align-items: center;
+        padding: 10px 10px 10px 50px;
+        min-height: 56px;
+        gap: 0;
+    }
+
+    .mm-root .mm-roles .mm-art {
+        top: 50%;
+        left: 8px;
+        transform: translateY(-50%);
+        width: 34px;
+        height: 34px;
+    }
+
+    .mm-root .mm-roles .mm-art svg {
+        width: 34px;
+        height: 34px;
+        inset: 0;
+    }
+
+    .mm-root .mm-roles .mm-role-title,
+    .mm-root .mm-roles .mm-role-desc {
+        display: none;
+    }
+
+    .mm-root .mm-roles .mm-role-select {
+        flex: 1;
+        min-width: 0;
+        grid-column: auto;
+        grid-row: auto;
+        margin: 0;
+    }
+}
+
+@media (max-width: 640px) {
+    .mm-subpage-grid,
+    .mm-advanced-fields {
+        grid-template-columns: 1fr;
+    }
+
+    .mm-subpage-card {
+        padding: 18px;
+    }
+}

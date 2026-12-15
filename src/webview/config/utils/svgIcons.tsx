@@ -249,9 +249,227 @@ export const PanelLeftIcon: React.FC<LucideProps> = ({ size = 16 }) => (
     </svg>
 );
 
+// 回形针：Claw「收发图片与文件」开关左侧图标
+export const PaperclipIcon: React.FC<LucideProps> = ({ size = 16, strokeWidth = 1.8 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+    </svg>
+);
+
 export const ClockIcon: React.FC<LucideProps> = ({ size = 16, strokeWidth = 1.6 }) => (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
         <circle cx="12" cy="12" r="9" />
         <polyline points="12 7 12 12 15.5 14" />
+    </svg>
+);
+
+// ===== Claw 配置页专用图标 =====
+
+export const WeChatLogoIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M9.2 4.2C5.1 4.2 1.8 7 1.8 10.5c0 2 1.1 3.8 2.8 4.9l-.7 2.2 2.4-1.2c.9.2 1.9.4 2.9.4.3 0 .6 0 .9-.1-.2-.6-.3-1.2-.3-1.8 0-3.3 3-5.9 6.7-5.9.3 0 .6 0 .9.1C16.7 6.3 13.3 4.2 9.2 4.2zm-2.5 5a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm5 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2z" />
+        <path d="M16.5 9.8c-3.2 0-5.8 2.2-5.8 5s2.6 5 5.8 5c.8 0 1.5-.1 2.2-.4l1.9 1-.5-1.8c1.3-.9 2.2-2.3 2.2-3.8 0-2.8-2.6-5-5.8-5zm-2 4.1a.85.85 0 1 1 0-1.7.85.85 0 0 1 0 1.7zm4 0a.85.85 0 1 1 0-1.7.85.85 0 0 1 0 1.7z" />
+    </svg>
+);
+
+export const FeishuLogoIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
+    <svg width={size} height={size} viewBox="0.5 0.5 15 15" fill="none" aria-hidden="true">
+        <path d="M8.56 8.26C9.46 7.35 10.32 6.38 11.58 5.97C11.3 4.9 10.81 3.91 10.12 3.05C9.99 2.88 9.79 2.78 9.57 2.78H3.95Q3.8 2.85 3.88 2.97C5.8 4.38 7.4 6.19 8.56 8.26Z" fill="#00D6B9" />
+        <path d="M6.32 13.22C9.23 13.19 11.88 11.57 13.22 8.99C12.66 10.03 11.66 10.64 10.48 10.64C9.24 10.6 7.96 10 6.85 9.49C5 8.62 3.33 7.39 1.92 5.9Q1.8 5.84 1.74 5.97V11.34C1.74 11.58 1.86 11.8 2.05 11.93C3.33 12.76 4.8 13.21 6.32 13.22Z" fill="#3370FF" />
+        <path d="M14.87 6.22C13.82 5.72 12.68 5.64 11.58 5.97C10.32 6.38 9.46 7.35 8.56 8.26C8.04 8.74 7.48 9.16 6.85 9.49C7.96 10 9.24 10.6 10.48 10.64C11.66 10.64 12.66 10.03 13.22 8.99C13.7 8.04 14.1 6.99 14.87 6.22Z" fill="#133C9A" />
+    </svg>
+);
+
+export const ScanQrIcon: React.FC<LucideProps> = ({ size = 15, strokeWidth = 2 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+        <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+        <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+        <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+        <line x1="7" y1="12" x2="17" y2="12" />
+    </svg>
+);
+
+export const ChevronUpIcon: React.FC<LucideProps> = ({ size = 16, strokeWidth = 1.8 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="18 15 12 9 6 15" />
+    </svg>
+);
+
+export const InfoCircleIcon: React.FC<LucideProps> = ({ size = 16, strokeWidth = 1.6 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="9.5" />
+        <line x1="12" y1="16" x2="12" y2="11.5" />
+        <circle cx="12" cy="8.2" r="0.6" fill="currentColor" />
+    </svg>
+);
+
+export const MoreHorizontalIcon: React.FC<LucideProps> = ({ size = 18, strokeWidth = 2 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="5" cy="12" r="1.2" fill="currentColor" />
+        <circle cx="12" cy="12" r="1.2" fill="currentColor" />
+        <circle cx="19" cy="12" r="1.2" fill="currentColor" />
+    </svg>
+);
+
+export const CheckIcon: React.FC<LucideProps> = ({ size = 12, strokeWidth = 2.4 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="20 6 9 17 4 12" />
+    </svg>
+);
+
+export const MessageCircleMoreIcon: React.FC<LucideProps> = ({ size = 17, strokeWidth = 1.7 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+        <path d="M8 12h.01" strokeWidth="2.4" />
+        <path d="M12 12h.01" strokeWidth="2.4" />
+        <path d="M16 12h.01" strokeWidth="2.4" />
+    </svg>
+);
+
+export const MessageSquarePenIcon: React.FC<LucideProps> = ({ size = 18, strokeWidth = 1.7 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 3H5a2 2 0 0 0-2 2v16l4-4h12a2 2 0 0 0 2-2v-4" />
+        <path d="M18.375 2.625a2.121 2.121 0 1 1 3 3L14 13l-4 1 1-4Z" />
+    </svg>
+);
+
+export const CheckCircleIcon: React.FC<LucideProps> = ({ size = 15, strokeWidth = 1.8 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="9.5" />
+        <path d="m8.5 12.2 2.4 2.4 4.8-4.8" />
+    </svg>
+);
+
+// ===== 系统设置页图标 =====
+
+export const LanguagesIcon: React.FC<LucideProps> = ({ size = 15, strokeWidth = 1.7 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <path d="m5 8 6 6" />
+        <path d="m4 14 6-6 2-3" />
+        <path d="M2 5h12" />
+        <path d="M7 2h1" />
+        <path d="m22 22-5-10-5 10" />
+        <path d="M14 18h6" />
+    </svg>
+);
+
+export const AudioLinesIcon: React.FC<LucideProps> = ({ size = 18, strokeWidth = 1.7 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M2 10v3" />
+        <path d="M6 6v11" />
+        <path d="M10 3v18" />
+        <path d="M14 8v7" />
+        <path d="M18 5v13" />
+        <path d="M22 10v3" />
+    </svg>
+);
+
+export const KeyboardIcon: React.FC<LucideProps> = ({ size = 18, strokeWidth = 1.7 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <rect width="20" height="16" x="2" y="4" rx="2" />
+        <path d="M6 8h.01" />
+        <path d="M10 8h.01" />
+        <path d="M14 8h.01" />
+        <path d="M18 8h.01" />
+        <path d="M6 12h.01" />
+        <path d="M10 12h.01" />
+        <path d="M14 12h.01" />
+        <path d="M18 12h.01" />
+        <path d="M7 16h10" />
+    </svg>
+);
+
+export const CatIcon: React.FC<LucideProps> = ({ size = 18, strokeWidth = 1.7 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 5c.67 0 1.35.09 2 .26 1.78-2 5.03-2.84 6.42-2.26 1.4.58-.42 7-.42 7 .57 1.07 1 2.24 1 3.44C21 17.9 16.97 21 12 21s-9-3-9-7.56c0-1.25.5-2.4 1-3.44 0 0-1.89-6.42-.5-7 1.39-.58 4.72.23 6.5 2.23A9.04 9.04 0 0 1 12 5Z" />
+        <path d="M8 14v.5" />
+        <path d="M16 14v.5" />
+        <path d="M11.25 16.25h1.5L12 17l-.75-.75Z" />
+    </svg>
+);
+
+export const SearchIcon: React.FC<LucideProps> = ({ size = 18, strokeWidth = 1.7 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="11" cy="11" r="7.5" />
+        <path d="m20 20-3.8-3.8" />
+    </svg>
+);
+
+export const GlobeIcon: React.FC<LucideProps> = ({ size = 18, strokeWidth = 1.7 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="9.5" />
+        <path d="M2.5 12h19" />
+        <path d="M12 2.5a14.5 14.5 0 0 0 0 19 14.5 14.5 0 0 0 0-19" />
+    </svg>
+);
+
+export const ShieldCheckIcon: React.FC<LucideProps> = ({ size = 18, strokeWidth = 1.7 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+        <path d="m9 12 2 2 4-4" />
+    </svg>
+);
+
+export const ChromeLogoIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path fill="#eb584b" d="M3 8.5A15 15 0 0 1 29 8.5H16A7.5 7.5 0 0 0 9.5 19.75Z" />
+        <path fill="#40b374" d="M3 8.5 9.5 19.75a7.5 7.5 0 0 0 13 0L16 31A15 15 0 0 1 3 8.5Z" />
+        <path fill="#f3c044" d="M16 31l6.5-11.25A7.5 7.5 0 0 0 16 8.5h13A15 15 0 0 1 16 31Z" />
+        <circle cx="16" cy="16" r="7.45" fill="#f4f6fb" />
+        <circle cx="16" cy="16" r="5.9" fill="#4186f6" />
+    </svg>
+);
+
+// ===== 模型管理页专用图标 =====
+
+export const ArrowLeftIcon: React.FC<LucideProps> = ({ size = 15, strokeWidth = 1.8 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M20 12H4m7-7-7 7 7 7" />
+    </svg>
+);
+
+export const ZapIcon: React.FC<LucideProps> = ({ size = 14, strokeWidth = 1.8 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M13.5 2 3.8 13h7.1L9.7 22l10.5-12h-7.9L13.5 2Z" />
+    </svg>
+);
+
+export const ImageIcon: React.FC<LucideProps> = ({ size = 14, strokeWidth = 1.8 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M5 3.5h14A1.5 1.5 0 0 1 20.5 5v14a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V5A1.5 1.5 0 0 1 5 3.5ZM4 17l5-5 4 4 3-3 4.5 4.5" />
+        <circle cx="14.6" cy="8.4" r="1.4" />
+    </svg>
+);
+
+export const ImagePlusIcon: React.FC<LucideProps> = ({ size = 16, strokeWidth = 1.7 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 4H5.5A2.5 2.5 0 0 0 3 6.5v12A2.5 2.5 0 0 0 5.5 21h13a2.5 2.5 0 0 0 2.5-2.5V12M16 5h6M19 2v6" />
+        <path d="m3.5 17 4.7-4.7a1.8 1.8 0 0 1 2.6 0l3.2 3.2 2-2a1.8 1.8 0 0 1 2.5 0l2.5 2.6" />
+        <circle cx="9" cy="8" r="1" fill="currentColor" stroke="none" />
+    </svg>
+);
+
+export const PencilIcon: React.FC<LucideProps> = ({ size = 16, strokeWidth = 1.8 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <path d="m14.7 5.2 4.1 4.1M4 20l4.8-1 11-11a2.1 2.1 0 0 0 0-3l-.9-.9a2.1 2.1 0 0 0-3 0L5 15.1 4 20Z" />
+    </svg>
+);
+
+export const BanIcon: React.FC<LucideProps> = ({ size = 15, strokeWidth = 1.8 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 4l16 16M5.5 5.5a9.2 9.2 0 1 0 13 13M9 3.4A9.2 9.2 0 0 1 20.6 15" />
+    </svg>
+);
+
+export const SlidersIcon: React.FC<LucideProps> = ({ size = 16, strokeWidth = 1.8 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm7 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z" />
+    </svg>
+);
+
+export const ActivityIcon: React.FC<LucideProps> = ({ size = 16, strokeWidth = 1.8 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M2 12h5l3-9 4 18 3-9h5" />
     </svg>
 );

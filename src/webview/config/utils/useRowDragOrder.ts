@@ -21,7 +21,7 @@ export function useRowDragOrder(
 ) {
     const [draggingName, setDraggingName] = useState<string | null>(null);
     const [dropTarget, setDropTarget] = useState<DropTarget>(null);
-    const tableRef = useRef<HTMLTableElement>(null);
+    const tableRef = useRef<HTMLDivElement>(null);
 
     /** 可拖动的部分：除 pinned 之外的模型 */
     const tail = names.filter(name => !pinned.includes(name));
@@ -33,14 +33,14 @@ export function useRowDragOrder(
         if (!table || !rect) return null;
         if (clientY > rect.bottom) return 'end';
         if (clientY < rect.top) return 'start';
-        const row = (document.elementFromPoint(clientX, clientY) as HTMLElement | null)?.closest<HTMLElement>('tr[data-drag-name]');
+        const row = (document.elementFromPoint(clientX, clientY) as HTMLElement | null)?.closest<HTMLElement>('[data-drag-name]');
         const name = row?.dataset.dragName;
         if (row && name && !pinned.includes(name)) {
             const rowRect = row.getBoundingClientRect();
             return { name, position: clientY < rowRect.top + rowRect.height / 2 ? 'before' : 'after' };
         }
         // 指针在表头等非行的区域：第一个可拖动行之上按开头处理
-        const firstRow = table.querySelector<HTMLElement>('tr[data-drag-name]');
+        const firstRow = table.querySelector<HTMLElement>('[data-drag-name]');
         if (firstRow && clientY < firstRow.getBoundingClientRect().top) return 'start';
         return null;
     };
@@ -66,7 +66,7 @@ export function useRowDragOrder(
      * 改为按住不动 DRAG_HOLD_MS 后才进入拖拽（此时清掉已有选区并全局禁选）；
      * 长按未到期就移动超过阈值，判定为选词 / 误触，本次直接放弃拖拽。
      */
-    const startDrag = (event: React.MouseEvent<HTMLTableRowElement>, name: string) => {
+    const startDrag = (event: React.MouseEvent<HTMLElement>, name: string) => {
         // 只响应左键；行内按钮（编辑 / 删除）上按下不当作拖拽
         if (event.button !== 0 || (event.target as HTMLElement).closest('button')) return;
         const startX = event.clientX;
@@ -137,7 +137,7 @@ export function useRowDragOrder(
                 draggingName === name ? 'model-row-dragging' : '',
                 over ? `model-row-drag-${over}` : '',
             ].filter(Boolean).join(' '),
-            onMouseDown: draggable ? (event: React.MouseEvent<HTMLTableRowElement>) => startDrag(event, name) : undefined,
+            onMouseDown: draggable ? (event: React.MouseEvent<HTMLElement>) => startDrag(event, name) : undefined,
         };
     };
 
