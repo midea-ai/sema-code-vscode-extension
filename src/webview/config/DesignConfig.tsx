@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { VscodeApi } from './types';
 import { getColorByName } from './utils/iconUtils';
-import { RefreshIcon, ExpandArrowIcon, OpenIcon } from './utils/svgIcons';
-import { DesignSkillInfo, DesignSystemInfo, DesignSystemColor } from './types/design';
+import { RefreshIcon, ExpandArrowIcon, OpenIcon, TrashIcon, GitHubIcon } from './utils/svgIcons';
+import { DesignSkillInfo, DesignSystemInfo, DesignSystemColor, CatalogDesignItem, DesignResourceKind } from './types/design';
 import { useT } from '../common/i18n/react';
 import ClampDescription from './ClampDescription';
 import './style/section.css';
@@ -11,9 +11,12 @@ interface DesignConfigProps {
     vscode: VscodeApi;
 }
 
-type DesignTabType = 'skills' | 'systems';
+type DesignTabType = 'skills' | 'systems' | 'hub';
 
 const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
+    // JB 插件尚未实现 DesignHub 市场后端（需 Kotlin 侧扫描与落盘），暂隐藏其标签页；
+    // 必须在组件内读取：模块顶层求值早于 jb-index 设置该标记，会恒为 false。
+    const IS_JB = !!(window as any).__SEMA_JB__;
     const t = useT();
     const [activeTab, setActiveTab] = useState<DesignTabType>('systems');
 
@@ -25,10 +28,24 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
     const [systemsLoading, setSystemsLoading] = useState(true);
     const [systemsRefreshing, setSystemsRefreshing] = useState(false);
 
-    const [expandedSkillDesc, setExpandedSkillDesc] = useState<Set<number>>(new Set());
-    const [expandedSystemDesc, setExpandedSystemDesc] = useState<Set<number>>(new Set());
-    const [expandedSystem, setExpandedSystem] = useState<Set<number>>(new Set());
+    const [expandedSkillDesc, setExpandedSkillDesc] = useState<Set<string>>(new Set());
+    const [expandedSystemDesc, setExpandedSystemDesc] = useState<Set<string>>(new Set());
+    const [expandedMarketDesc, setExpandedMarketDesc] = useState<Set<string>>(new Set());
+    const [expandedSystem, setExpandedSystem] = useState<Set<string>>(new Set());
     const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set());
+    const [systemsQuery, setSystemsQuery] = useState('');
+    const [skillsQuery, setSkillsQuery] = useState('');
+
+    // DesignHub 市场状态（仓库包维度）
+    const [catalog, setCatalog] = useState<CatalogDesignItem[] | null>(null);
+    const [catalogError, setCatalogError] = useState<string | null>(null);
+    const [catalogLoading, setCatalogLoading] = useState(false);
+    const [busyKeys, setBusyKeys] = useState<Set<string>>(new Set());
+
+    const loadCatalog = () => {
+        setCatalogLoading(true);
+        vscode.postMessage({ command: 'loadDesignCatalog' });
+    };
 
     const SKILLS_SECTION_KEY = 'user-skills';
     const SYSTEMS_SECTION_KEY = 'user-systems';
@@ -44,6 +61,25 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
     };
 
     useEffect(() => {
+        const clearBusy = (id: string | undefined, op: 'install' | 'uninstall') => setBusyKeys(prev => {
+            const next = new Set(prev);
+            if (id) {
+                next.delete(`${id}:${op}`);
+            } else {
+                // 兜底：回包未带 id 时清除该操作的全部加载态，避免卡片永久转圈
+                const suffix = `:${op}`;
+                for (const key of prev) {
+                    if (key.endsWith(suffix)) next.delete(key);
+                }
+            }
+            return next;
+        });
+        const applyCatalogResult = (message: any) => {
+            if (!message.success || message.cancelled) return;
+            if (Array.isArray(message.catalog)) setCatalog(message.catalog);
+            if (Array.isArray(message.systems)) setSystems(message.systems);
+            if (Array.isArray(message.skills)) setSkills(message.skills);
+        };
         const handleMessage = (event: MessageEvent) => {
             const message = event.data;
             switch (message.command) {
@@ -63,12 +99,30 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
                     setSystemsRefreshing(false);
                     if (message.success) setSystems(message.data || []);
                     break;
+                case 'loadDesignCatalogResult':
+                    setCatalogLoading(false);
+                    if (message.success) {
+                        setCatalog(message.data || []);
+                        setCatalogError(null);
+                    } else {
+                        setCatalogError(message.message || '');
+                    }
+                    break;
+                case 'installDesignCatalogItemResult':
+                    clearBusy(message.id, 'install');
+                    applyCatalogResult(message);
+                    break;
+                case 'uninstallDesignCatalogItemResult':
+                    clearBusy(message.id, 'uninstall');
+                    applyCatalogResult(message);
+                    break;
             }
         };
 
         window.addEventListener('message', handleMessage);
         vscode.postMessage({ command: 'loadDesignSkills' });
         vscode.postMessage({ command: 'loadDesignSystems' });
+        if (!IS_JB) loadCatalog();
 
         return () => {
             window.removeEventListener('message', handleMessage);
@@ -76,7 +130,9 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
     }, [vscode]);
 
     const handleRefresh = () => {
-        if (activeTab === 'skills') {
+        if (activeTab === 'hub') {
+            loadCatalog();
+        } else if (activeTab === 'skills') {
             setSkillsRefreshing(true);
             vscode.postMessage({ command: 'refreshDesignSkills' });
         } else {
@@ -84,6 +140,44 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
             vscode.postMessage({ command: 'refreshDesignSystems' });
         }
     };
+
+    const handleInstallCatalog = (item: CatalogDesignItem) => {
+        setBusyKeys(prev => new Set(prev).add(`${item.id}:install`));
+        vscode.postMessage({ command: 'installDesignCatalogItem', id: item.id });
+    };
+
+    const handleUninstallCatalog = (item: CatalogDesignItem) => {
+        setBusyKeys(prev => new Set(prev).add(`${item.id}:uninstall`));
+        vscode.postMessage({ command: 'uninstallDesignCatalogItem', id: item.id });
+    };
+
+    const marketGroups = useMemo(() => {
+        const list = catalog || [];
+        const kinds: DesignResourceKind[] = ['system', 'skill'];
+        return kinds
+            .map(kind => ({ kind, items: list.filter(i => i.kind === kind) }))
+            .filter(g => g.items.length > 0);
+    }, [catalog]);
+
+    const filteredSystems = useMemo(() => {
+        const q = systemsQuery.trim().toLowerCase();
+        if (!q) return systems;
+        return systems.filter(s =>
+            s.folderName.toLowerCase().includes(q)
+            || (s.name || '').toLowerCase().includes(q)
+            || (s.description || '').toLowerCase().includes(q),
+        );
+    }, [systems, systemsQuery]);
+
+    const filteredSkills = useMemo(() => {
+        const q = skillsQuery.trim().toLowerCase();
+        if (!q) return skills;
+        return skills.filter(s =>
+            s.folderName.toLowerCase().includes(q)
+            || (s.name || '').toLowerCase().includes(q)
+            || (s.description || '').toLowerCase().includes(q),
+        );
+    }, [skills, skillsQuery]);
 
     const handleOpen = (filePath: string) => {
         if (!filePath) return;
@@ -107,10 +201,10 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
         return [...arr].sort((a, b) => score(a.key) - score(b.key));
     };
 
-    const toggleDesc = (setter: React.Dispatch<React.SetStateAction<Set<number>>>, index: number) => {
+    const toggleDesc = (setter: React.Dispatch<React.SetStateAction<Set<string>>>, key: string) => {
         setter(prev => {
             const next = new Set(prev);
-            if (next.has(index)) next.delete(index); else next.add(index);
+            if (next.has(key)) next.delete(key); else next.add(key);
             return next;
         });
     };
@@ -179,10 +273,10 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
         );
     };
 
-    const toggleSystemExpand = (index: number) => {
+    const toggleSystemExpand = (key: string) => {
         setExpandedSystem(prev => {
             const next = new Set(prev);
-            if (next.has(index)) next.delete(index); else next.add(index);
+            if (next.has(key)) next.delete(key); else next.add(key);
             return next;
         });
     };
@@ -250,28 +344,45 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
     const renderSkillsList = () => {
         if (skillsLoading) return <div className="section-loading">{t('common.loading')}</div>;
         const isCollapsed = collapsedSections.has(SKILLS_SECTION_KEY);
+        const hasQuery = !!skillsQuery.trim();
         return (
-            <div className="section-groups">
-                <div className="section-group section-user">
-                    {renderSectionHeader(t('common.userLevel'), SKILLS_SECTION_PATH, skills.length, SKILLS_SECTION_KEY)}
-                    {!isCollapsed && (
-                        skills.length === 0 ? (
-                            <div className="section-empty">{t('config.design.noSkills')}</div>
-                        ) : (
-                            <div className="section-list">
-                                {skills.map((skill, index) => (
-                                    <div key={skill.folderName || index} className="section-card">
-                                        {renderHeader(skill.folderName, skill.name, skill.filePath)}
-                                        {renderDescription(
-                                            skill.description,
-                                            expandedSkillDesc.has(index),
-                                            () => toggleDesc(setExpandedSkillDesc, index),
-                                        )}
-                                    </div>
-                                ))}
-                            </div>
-                        )
-                    )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {skills.length > 0 && (
+                    <div className="section-search-box">
+                        <input
+                            type="text"
+                            className="section-search-input"
+                            placeholder={t('config.design.searchSkillsPlaceholder')}
+                            value={skillsQuery}
+                            onChange={(e) => setSkillsQuery(e.target.value)}
+                        />
+                    </div>
+                )}
+                <div className="section-groups">
+                    <div className="section-group section-user">
+                        {renderSectionHeader(t('common.userLevel'), SKILLS_SECTION_PATH, filteredSkills.length, SKILLS_SECTION_KEY)}
+                        {!isCollapsed && (
+                            filteredSkills.length === 0 ? (
+                                <div className="section-empty">{hasQuery ? t('config.design.noMatchSkills') : t('config.design.noSkills')}</div>
+                            ) : (
+                                <div className="section-list">
+                                    {filteredSkills.map((skill, index) => {
+                                        const itemKey = skill.folderName || String(index);
+                                        return (
+                                            <div key={itemKey} className="section-card">
+                                                {renderHeader(skill.folderName, skill.name, skill.filePath)}
+                                                {renderDescription(
+                                                    skill.description,
+                                                    expandedSkillDesc.has(itemKey),
+                                                    () => toggleDesc(setExpandedSkillDesc, itemKey),
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )
+                        )}
+                    </div>
                 </div>
             </div>
         );
@@ -280,40 +391,55 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
     const renderSystemsList = () => {
         if (systemsLoading) return <div className="section-loading">{t('common.loading')}</div>;
         const isCollapsed = collapsedSections.has(SYSTEMS_SECTION_KEY);
+        const hasQuery = !!systemsQuery.trim();
         return (
-            <div className="section-groups">
-                <div className="section-group section-user">
-                    {renderSectionHeader(t('common.userLevel'), SYSTEMS_SECTION_PATH, systems.length, SYSTEMS_SECTION_KEY)}
-                    {!isCollapsed && (
-                        systems.length === 0 ? (
-                            <div className="section-empty">{t('config.design.noSystems')}</div>
-                        ) : (
-                            <div className="section-list" style={{ gridTemplateColumns: '1fr' }}>
-                                {renderSystemsItems()}
-                            </div>
-                        )
-                    )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {systems.length > 0 && (
+                    <div className="section-search-box">
+                        <input
+                            type="text"
+                            className="section-search-input"
+                            placeholder={t('config.design.searchSystemsPlaceholder')}
+                            value={systemsQuery}
+                            onChange={(e) => setSystemsQuery(e.target.value)}
+                        />
+                    </div>
+                )}
+                <div className="section-groups">
+                    <div className="section-group section-user">
+                        {renderSectionHeader(t('common.userLevel'), SYSTEMS_SECTION_PATH, filteredSystems.length, SYSTEMS_SECTION_KEY)}
+                        {!isCollapsed && (
+                            filteredSystems.length === 0 ? (
+                                <div className="section-empty">{hasQuery ? t('config.design.noMatchSystems') : t('config.design.noSystems')}</div>
+                            ) : (
+                                <div className="section-list" style={{ gridTemplateColumns: '1fr' }}>
+                                    {renderSystemsItems()}
+                                </div>
+                            )
+                        )}
+                    </div>
                 </div>
             </div>
         );
     };
 
     const renderSystemsItems = () => {
-        return systems.map((system, index) => {
-                    const isExpanded = expandedSystem.has(index);
+        return filteredSystems.map((system, index) => {
+                    const itemKey = system.folderName || String(index);
+                    const isExpanded = expandedSystem.has(itemKey);
                     const openPath = system.filePath || resolveSkillMdPath(system.folderName);
                     const rawSwatches = system.swatches && system.swatches.length > 0 ? system.swatches : system.colors;
                     const swatchSource = sortSwatches(rawSwatches || []);
                     return (
-                        <div key={system.folderName || index} className="section-card">
+                        <div key={itemKey} className="section-card">
                             <div
                                 className="section-card-header section-card-header-single"
-                                onClick={() => toggleSystemExpand(index)}
+                                onClick={() => toggleSystemExpand(itemKey)}
                                 style={{ cursor: 'pointer' }}
                             >
                                 <button
                                     className={`section-expand-btn ${isExpanded ? 'expanded' : ''}`}
-                                    onClick={(e) => { e.stopPropagation(); toggleSystemExpand(index); }}
+                                    onClick={(e) => { e.stopPropagation(); toggleSystemExpand(itemKey); }}
                                 >
                                     <ExpandArrowIcon />
                                 </button>
@@ -338,8 +464,8 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
                                 <>
                                     {renderDescription(
                                         system.description,
-                                        expandedSystemDesc.has(index),
-                                        () => toggleDesc(setExpandedSystemDesc, index),
+                                        expandedSystemDesc.has(itemKey),
+                                        () => toggleDesc(setExpandedSystemDesc, itemKey),
                                     )}
                                     {renderColorPalette(system.colors)}
                                 </>
@@ -349,7 +475,111 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
                 });
     };
 
-    const isRefreshing = activeTab === 'skills' ? skillsRefreshing : systemsRefreshing;
+    const renderMarketCard = (item: CatalogDesignItem) => {
+        const installing = busyKeys.has(`${item.id}:install`);
+        const uninstalling = busyKeys.has(`${item.id}:uninstall`);
+        const description = item.description || t('common.noDescription');
+        const isDescExpanded = expandedMarketDesc.has(item.id);
+        const toggleMarketDesc = () => setExpandedMarketDesc(prev => {
+            const next = new Set(prev);
+            if (next.has(item.id)) next.delete(item.id); else next.add(item.id);
+            return next;
+        });
+
+        return (
+            <div key={item.id} className="skill-market-card">
+                <div className="skill-market-head">
+                    <div className="section-card-icon" style={{ backgroundColor: getColorByName(item.name) }}>
+                        {getInitial(item.name)}
+                    </div>
+                    <div className="skill-market-title">
+                        <span className="skill-market-name" title={item.name}>{item.name}</span>
+                        {(item.subtitle || item.subPath) && (
+                            <span className="skill-market-sub" title={`${item.repo}/${item.subPath}`}>{item.subtitle || item.subPath}</span>
+                        )}
+                    </div>
+                </div>
+                <ClampDescription
+                    className="skill-market-desc"
+                    text={description}
+                    expanded={isDescExpanded}
+                    onToggle={toggleMarketDesc}
+                    moreLabel={t('common.more')}
+                    collapseLabel={t('common.collapse')}
+                />
+                <div className="skill-market-foot">
+                    {item.repoUrl && (
+                        <a
+                            href="#"
+                            className="skill-market-repo"
+                            title={item.repoUrl}
+                            onClick={(e) => { e.preventDefault(); vscode.postMessage({ command: 'openExternal', url: item.repoUrl }); }}
+                        >
+                            <GitHubIcon size={12} />
+                            <span>{item.repo}</span>
+                        </a>
+                    )}
+                    <span className="skill-market-spacer" />
+                    {item.installed ? (
+                        <div className="skill-market-installed">
+                            <span className="section-installed-badge">{t('common.installed')}</span>
+                            <button
+                                className="section-icon-btn section-icon-btn-danger"
+                                title={t('config.skill.uninstall')}
+                                disabled={uninstalling}
+                                onClick={() => handleUninstallCatalog(item)}
+                            >
+                                {uninstalling ? <span className="spinner" /> : <TrashIcon size={14} />}
+                            </button>
+                        </div>
+                    ) : (
+                        <button
+                            className={`section-btn primary small ${installing ? 'btn-loading' : ''}`}
+                            onClick={() => handleInstallCatalog(item)}
+                            disabled={installing}
+                        >
+                            {installing && <span className="spinner" />}
+                            {t('config.design.install')}
+                        </button>
+                    )}
+                </div>
+            </div>
+        );
+    };
+
+    const renderMarket = () => {
+        if (!catalog && catalogLoading) {
+            return <div className="section-loading">{t('common.loading')}</div>;
+        }
+        if (!catalog && catalogError !== null) {
+            return (
+                <div className="skill-market-error">
+                    <span>{t('config.design.loadFailed', { error: catalogError })}</span>
+                    <button className="section-btn secondary small" onClick={loadCatalog}>{t('config.design.retry')}</button>
+                </div>
+            );
+        }
+        if (marketGroups.length === 0) {
+            return <div className="section-empty">{t('config.design.marketEmpty')}</div>;
+        }
+        return (
+            <div className="section-groups">
+                {marketGroups.map(g => (
+                    <div key={g.kind} className="section-group">
+                        <div className="section-group-title">
+                            {t(g.kind === 'system' ? 'config.design.tab.systems' : 'config.design.tab.skills')}
+                            <span className="section-group-count">({g.items.length})</span>
+                        </div>
+                        <div className="skill-market-grid">
+                            {g.items.map(renderMarketCard)}
+                        </div>
+                    </div>
+                ))}
+            </div>
+        );
+    };
+
+    const isRefreshing = activeTab === 'hub' ? catalogLoading : activeTab === 'skills' ? skillsRefreshing : systemsRefreshing;
 
     return (
         <div className="agent-config plugin-config">
@@ -372,6 +602,14 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
                         <span className="section-tab-count">{skills.length}</span>
                     )}
                 </div>
+                {!IS_JB && (
+                    <div
+                        className={`tab-item ${activeTab === 'hub' ? 'active' : ''}`}
+                        onClick={() => setActiveTab('hub')}
+                    >
+                        DesignHub
+                    </div>
+                )}
                 <div className="section-tab-actions">
                     <button
                         className={`section-icon-btn ${isRefreshing ? 'btn-loading' : ''}`}
@@ -389,12 +627,16 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
             </div>
 
             <div className="tab-content">
-                <div style={{ display: activeTab === 'skills' ? 'block' : 'none' }}>
-                    {renderSkillsList()}
-                </div>
-                <div style={{ display: activeTab === 'systems' ? 'block' : 'none' }}>
-                    {renderSystemsList()}
-                </div>
+                {activeTab === 'hub' ? renderMarket() : (
+                    <>
+                        <div style={{ display: activeTab === 'skills' ? 'block' : 'none' }}>
+                            {renderSkillsList()}
+                        </div>
+                        <div style={{ display: activeTab === 'systems' ? 'block' : 'none' }}>
+                            {renderSystemsList()}
+                        </div>
+                    </>
+                )}
             </div>
         </div>
     );

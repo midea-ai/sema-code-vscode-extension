@@ -5,6 +5,7 @@ import * as os from 'os';
 import { SemaProcessWrapper } from '../../core/semaProcessWrapper';
 import { defaultConfig, DEFAULT_CUSTOM_RULES } from './default/defaultConfig';
 import { SkillCatalogManager, CatalogScope } from '../../managers/SkillCatalogManager';
+import { DesignCatalogManager } from '../../managers/DesignCatalogManager';
 import { AgentConfig } from './types/agent';
 import { CommandConfig } from './types/command';
 import { HookConfig } from './types/hook';
@@ -36,6 +37,7 @@ export class ConfigWebviewProvider {
     private clawCoordinator?: ClawCoordinator;
     private browserControl?: BrowserControlManager;
     private skillCatalog?: SkillCatalogManager;
+    private designCatalog?: DesignCatalogManager;
     private mcpStatusHandler?: (data: any) => void;
     private cronUpdateHandler?: () => void;
     private taskWatcherMap: Map<string, () => void> = new Map();
@@ -72,8 +74,10 @@ export class ConfigWebviewProvider {
         this.pendingTaskId = taskId;
         // 需要扩展根路径定位 assets/chrome/，构造时拿不到，首次 show 时创建
         this.browserControl ??= new BrowserControlManager(this.coreManager, extensionUri.fsPath);
-        // Skill 市场内置资源在扩展根目录 resources/，同样首次 show 时创建
-        this.skillCatalog ??= new SkillCatalogManager(path.join(extensionUri.fsPath, 'resources'));
+        // Skill / Design 市场内置资源在扩展根目录 resources/，同样首次 show 时创建
+        const resourcesDir = path.join(extensionUri.fsPath, 'resources');
+        this.skillCatalog ??= new SkillCatalogManager(resourcesDir);
+        this.designCatalog ??= new DesignCatalogManager(resourcesDir);
         if (this.panel) {
             this.panel.reveal(vscode.ViewColumn.One);
             this.navigateTo(page || 'models', taskId);
@@ -188,6 +192,9 @@ export class ConfigWebviewProvider {
                 refreshDesignSkills:        () => this.refreshDesignSkills(),
                 loadDesignSystems:          () => this.loadDesignSystems(),
                 refreshDesignSystems:       () => this.refreshDesignSystems(),
+                loadDesignCatalog:          () => Promise.resolve(this.loadDesignCatalog()),
+                installDesignCatalogItem:   () => this.installDesignCatalogItem(m.id),
+                uninstallDesignCatalogItem: () => this.uninstallDesignCatalogItem(m.id),
                 clawLoadStatus:             () => this.clawLoadStatus(),
                 clawEnable:                 () => this.clawEnable(),
                 clawDisable:                () => this.clawDisable(),
@@ -195,7 +202,9 @@ export class ConfigWebviewProvider {
                 clawBindFeishu:             () => this.clawBindFeishu(m.appId, m.appSecret),
                 clawSubmitVerifyCode:       () => Promise.resolve(this.clawCoordinator?.submitVerifyCode(m.code)),
                 clawUnbind:                 () => this.clawUnbind(),
-                clawSaveVerbosity:          () => this.clawSaveVerbosity(m.value),
+                clawSaveFileTransferEnabled:() => this.clawSaveFileTransferEnabled(m.value),
+                clawSaveAutoClearIdleMinutes:() => this.clawSaveAutoClearIdleMinutes(m.value),
+                clawSaveReplyStyle:         () => this.clawSaveReplyStyle(m.value),
             };
             await handlers[m.command]?.();
         });
@@ -310,10 +319,46 @@ export class ConfigWebviewProvider {
         return Promise.resolve();
     }
 
-    private clawSaveVerbosity(level: any): Promise<void> {
-        if (this.clawCoordinator) {
-            this.clawCoordinator.setVerbosity(level);
+    private async clawSaveFileTransferEnabled(enabled: any): Promise<void> {
+        if (!this.clawCoordinator) return;
+        try {
+            await this.clawCoordinator.setFileTransferEnabled(!!enabled);
             this.postMessage({ command: 'clawStatus', data: this.clawCoordinator.getStatus() });
+        } catch (e) {
+            this.postMessage({
+                command: 'clawStatus',
+                data: {
+                    ...this.clawCoordinator.getStatus(),
+                    error: e instanceof Error ? e.message : String(e),
+                },
+            });
+        }
+    }
+
+    private clawSaveAutoClearIdleMinutes(minutes: any): Promise<void> {
+        if (this.clawCoordinator) {
+            this.clawCoordinator.setAutoClearIdleMinutes(Number(minutes));
+            this.postMessage({ command: 'clawStatus', data: this.clawCoordinator.getStatus() });
+        }
+        return Promise.resolve();
+    }
+
+    private clawSaveReplyStyle(style: any): Promise<void> {
+        if (!this.clawCoordinator) {
+            this.postMessage({ command: 'clawReplyStyleSaveResult', data: { ok: false, error: '' } });
+            return Promise.resolve();
+        }
+        try {
+            const value = typeof style === 'string' ? style : '';
+            this.clawCoordinator.setReplyStyle(value);
+            const status = this.clawCoordinator.getStatus();
+            this.postMessage({ command: 'clawStatus', data: status });
+            this.postMessage({ command: 'clawReplyStyleSaveResult', data: { ok: true, value: status.replyStyle } });
+        } catch (e) {
+            this.postMessage({
+                command: 'clawReplyStyleSaveResult',
+                data: { ok: false, error: e instanceof Error ? e.message : String(e) },
+            });
         }
         return Promise.resolve();
     }
@@ -328,7 +373,8 @@ export class ConfigWebviewProvider {
         resultCommand: string,
         errorMsg: string,
         fn: () => Promise<T>,
-        successExtra?: (data: T) => object
+        successExtra?: (data: T) => object,
+        errorExtra?: object
     ) {
         try {
             await this.ensureCoreReady();
@@ -342,7 +388,7 @@ export class ConfigWebviewProvider {
             console.error(`Error ${errorMsg}:`, error);
             const text = t('host.cfg.opFailed', { op: errorMsg, error: message });
             if (resultCommand) {
-                this.postMessage({ command: resultCommand, success: false, message: text });
+                this.postMessage({ command: resultCommand, success: false, message: text, ...errorExtra });
             }
             if (errorMsg) {
                 vscode.window.showErrorMessage(text);
@@ -562,17 +608,22 @@ export class ConfigWebviewProvider {
     }
 
     private async saveSystemConfigByKey(key: string, value: any) {
-        await this.execute('saveSystemConfigByKeyResult', t('host.cfg.op.saveSystem'), async () => {
-            // 扩展端本地字段（见 LOCAL_SYSTEM_CONFIG_KEYS）不应推给 sema-core
-            if (LOCAL_SYSTEM_CONFIG_KEYS.has(key)) {
-                await this.coreManager.saveLocalSystemConfigByKey(key, value);
-            } else {
-                await this.coreManager.updateSystemConfigByKey(key, value);
-            }
-            if (key === 'lang' && this.panel) this.panel.title = t('host.cfg.panelTitle');
-            this.postMessage({ command: 'saveSystemConfigByKeyResult', success: true, key, value, message: t('host.cfg.configSaved') });
-            this.onSystemConfigChanged?.(key, value);
-        });
+        await this.execute(
+            'saveSystemConfigByKeyResult',
+            t('host.cfg.op.saveSystem'),
+            async () => {
+                // 扩展端本地字段（见 LOCAL_SYSTEM_CONFIG_KEYS）不应推给 sema-core
+                if (LOCAL_SYSTEM_CONFIG_KEYS.has(key)) {
+                    await this.coreManager.saveLocalSystemConfigByKey(key, value);
+                } else {
+                    await this.coreManager.updateSystemConfigByKey(key, value);
+                }
+                if (key === 'lang' && this.panel) this.panel.title = t('host.cfg.panelTitle');
+                this.onSystemConfigChanged?.(key, value);
+            },
+            () => ({ key, value, message: t('host.cfg.configSaved') }),
+            { key },
+        );
     }
 
     private async resetSystemConfig() {
@@ -1254,6 +1305,59 @@ export class ConfigWebviewProvider {
         } catch (error) {
             this.postMessage({ command: 'refreshDesignSystemsResult', success: false, data: [], message: (error as Error).message });
         }
+    }
+
+    /** DesignHub 市场列表：纯本地扫盘，不依赖 core */
+    private loadDesignCatalog() {
+        try {
+            this.postMessage({ command: 'loadDesignCatalogResult', success: true, data: this.designCatalog!.listCatalog() });
+        } catch (error) {
+            this.postMessage({ command: 'loadDesignCatalogResult', success: false, data: [], message: (error as Error).message });
+        }
+    }
+
+    private async installDesignCatalogItem(id: string) {
+        await this.execute(
+            'installDesignCatalogItemResult',
+            t('host.cfg.op.installDesign'),
+            async () => {
+                const catalog = this.designCatalog!;
+                let r = await catalog.install(id, false);
+                if ('needConfirm' in r) {
+                    const name = catalog.listCatalog().find(x => x.id === id)?.name || id;
+                    if (!await this.confirm(t('host.cfg.confirmOverwriteDesign', { name }), t('host.cfg.overwrite'))) return { cancelled: true };
+                    r = await catalog.install(id, true);
+                }
+                const kind = 'kind' in r ? r.kind : undefined;
+                const updated = kind === 'system'
+                    ? { systems: await this.coreManager.getDesignSystemsInfo(true) }
+                    : kind === 'skill'
+                        ? { skills: await this.coreManager.getDesignSkillsInfo(true) }
+                        : {};
+                return { ...updated, catalog: catalog.listCatalog() };
+            },
+            (r) => ({ id, ...r }),
+            { id },
+        );
+    }
+
+    private async uninstallDesignCatalogItem(id: string) {
+        await this.execute(
+            'uninstallDesignCatalogItemResult',
+            t('host.cfg.op.uninstallDesign'),
+            async () => {
+                const catalog = this.designCatalog!;
+                const name = catalog.listCatalog().find(x => x.id === id)?.name || id;
+                if (!await this.confirm(t('host.cfg.confirmUninstallDesign', { name }), t('config.skill.uninstall'))) return { cancelled: true };
+                const kind = catalog.uninstall(id);
+                const updated = kind === 'system'
+                    ? { systems: await this.coreManager.getDesignSystemsInfo(true) }
+                    : { skills: await this.coreManager.getDesignSkillsInfo(true) };
+                return { ...updated, catalog: catalog.listCatalog() };
+            },
+            (r) => ({ id, ...r }),
+            { id },
+        );
     }
 
     // ─── Utils ────────────────────────────────────────────────────────────────

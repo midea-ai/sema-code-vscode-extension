@@ -454,6 +454,9 @@ export class ConfigController {
             case 'refreshDesignSystems':
                 await this.respond('refreshDesignSystemsResult', () => this.core.getDesignSystemsInfo(true), (data) => ({ data }));
                 break;
+            // DesignHub 市场（后置：JB 侧暂隐藏入口，需 Kotlin 侧同步支持后接入）
+            case 'loadDesignCatalog': case 'installDesignCatalogItem': case 'uninstallDesignCatalogItem':
+                break;
 
             // ─── 编辑器操作（复用聊天已通的 channel）────────────────────
             case 'openFile': this.t.editor('openFile', { filePath: m.filePath, line: m.line, endLine: m.endLine }); break;
@@ -490,7 +493,8 @@ export class ConfigController {
 
             // ─── Claw（后置：入口应隐藏，命令到达则忽略）──────────────────
             case 'clawLoadStatus': case 'clawEnable': case 'clawDisable': case 'clawStartBind':
-            case 'clawBindFeishu': case 'clawSubmitVerifyCode': case 'clawUnbind': case 'clawSaveVerbosity':
+            case 'clawBindFeishu': case 'clawSubmitVerifyCode': case 'clawUnbind':
+            case 'clawSaveFileTransferEnabled': case 'clawSaveAutoClearIdleMinutes':
                 break;
 
             default: break;
