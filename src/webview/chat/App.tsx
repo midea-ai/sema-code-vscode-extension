@@ -921,6 +921,15 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
         });
     };
 
+    // 清空记录（'/clear' 用户气泡 + system clear）只是操作反馈：清空后已有新的用户输入时不再展示在顶部
+    const visibleMessages = useMemo(() => {
+        const isClearMarker = (m: Message) =>
+            (m.type === 'user' && m.content === '/clear')
+            || (m.type === 'system' && m.content?.type === 'clear');
+        const hasNewUserInput = messages.some(m => m.type === 'user' && m.content !== '/clear');
+        return hasNewUserInput ? messages.filter(m => !isClearMarker(m)) : messages;
+    }, [messages]);
+
     const renderedContent = useMemo(() => {
         const shouldShowThinkingText = thinkingEnabled && showThinkingText;
 
@@ -942,7 +951,7 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
             </div>
         ));
 
-        if (!messages || messages.length === 0) {
+        if (visibleMessages.length === 0) {
             if (PREVIEW_MODE) {
                 return groupMessages(getPreviewMessages(), { showThinkingText: shouldShowThinkingText }).map((item) => {
                     if (item.kind === 'group') {
@@ -992,8 +1001,8 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
         // 末尾的「仅思考、无正文」assistant 消息不算最后一个块：
         // Bash 块保持展开，直到出现正文或新的工具块才折叠
         let lastMessageId = '';
-        for (let i = messages.length - 1; i >= 0; i--) {
-            const m = messages[i];
+        for (let i = visibleMessages.length - 1; i >= 0; i--) {
+            const m = visibleMessages[i];
             if (m.type === 'assistant') {
                 const hasContent = streamingAssistantId === m.id
                     || !!(m.content?.content && m.content.content.trim());
@@ -1009,7 +1018,7 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
         // 运行中轮内注入的输入同样不开新轮（模型在同一轮里接着跑）：气泡留在注入位置并入所在组，本轮开头的输入继续吸顶
         const isGoalRound = (m: Message) => m.type === 'user' && m.source === 'goal' && m.goal?.action === 'round';
         const groups: Array<{ key: string; items: Message[] }> = [];
-        messages.forEach((message) => {
+        visibleMessages.forEach((message) => {
             if ((message.type === 'user' && !isGoalRound(message) && !message.injected) || groups.length === 0) {
                 groups.push({ key: message.id, items: [] });
             }
@@ -1116,12 +1125,12 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
                 {(gi < groups.length - 1 || processingState === 'idle') && renderVizEmbeds(vizPathsOf(group.items))}
             </div>
         ));
-    }, [messages, modelName, availableModels, activeDialog, processingState, streamingAssistantId, streamingToolId, agentMode, thinkingEnabled, showThinkingText, handleFork, handleBranch, pendingInputs]);
+    }, [visibleMessages, modelName, availableModels, activeDialog, processingState, streamingAssistantId, streamingToolId, agentMode, thinkingEnabled, showThinkingText, handleFork, handleBranch, pendingInputs]);
 
     // 左缘轮次指示条的条目：输入轮数够多时才显示（预览模式的假消息不算）
     const navItems = useMemo(
-        () => (messages && messages.length ? turnNavItems(messages, processingState === 'processing') : []),
-        [messages, processingState],
+        () => (visibleMessages.length ? turnNavItems(visibleMessages, processingState === 'processing') : []),
+        [visibleMessages, processingState],
     );
     const runningTasksList = useMemo(() => Array.from(runningTasks.values()), [runningTasks]);
 
