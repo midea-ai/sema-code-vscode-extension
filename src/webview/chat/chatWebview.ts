@@ -455,12 +455,14 @@ export class ChatWebviewProvider {
 
     private async handleForkSession(sessionId: string | undefined, uuid: string, restoreFiles: boolean, reqId: string): Promise<void> {
         const wrapper = sessionId ? this.sessionController.getSessionWrapper(sessionId) : undefined;
-        if (!wrapper || !uuid) {
+        if (!sessionId || !wrapper || !uuid) {
             this.postMessage({ type: 'forkResult', sessionId, reqId, uuid, result: { ok: false, error: t('host.sessionUnavailable') } });
             return;
         }
         try {
             const result = await wrapper.fork(uuid, { restoreFiles: !!restoreFiles });
+            // core 与宿主内存都已截断：立即写回存档，否则重启后加载历史时被截掉的消息又会回来
+            if (result.ok !== false) await this.sessionController.persistSession(sessionId);
             this.postMessage({ type: 'forkResult', sessionId, reqId, uuid, result });
             // 回退会截断基线与文件，面板按 core 的最新清单整表刷新（restoreFiles=false 时也刷新）
             if (result.ok !== false) await this.pushFileChanges(sessionId);

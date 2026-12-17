@@ -305,12 +305,10 @@ export class SessionHistoryManager {
         }
 
         const rawMessages = wrapper.getMessageHistory() || [];
-        if (rawMessages.length === 0) {
-            return;
-        }
-
         const messages = this.sanitizeMessages(rawMessages);
         if (messages.length === 0) {
+            // 无可存内容（如 fork 到首条消息前）：清掉旧存档，避免下次加载历史时旧消息重新出现
+            await this.deleteSession(sessionId);
             return;
         }
 
@@ -518,8 +516,10 @@ export class SessionHistoryManager {
             return;
         }
 
-        await this.queueIndexWrite(sessions => sessions.filter(s => s.id !== sessionId));
-        await this.removeSessionFiles([sessionId]);
+        await this.queueSessionWrite(sessionId, async () => {
+            await this.queueIndexWrite(sessions => sessions.filter(s => s.id !== sessionId));
+            await this.removeSessionFiles([sessionId]);
+        });
     }
 
     /**

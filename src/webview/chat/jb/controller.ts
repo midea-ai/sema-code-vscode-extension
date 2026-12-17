@@ -479,6 +479,8 @@ export class Controller {
             const restored = Array.isArray(result?.restoredFiles) ? result.restoredFiles : [];
             if (restored.length > 0) this.t.editor('refreshFiles', { filePaths: restored });
             this.postToApp({ type: 'forkResult', sessionId: sid, reqId, uuid, result });
+            // core 与宿主内存都已截断：立即写回存档，否则重启后加载历史时被截掉的消息又会回来
+            if (result?.ok !== false) this.saveSession(sid);
             // 回退会截断基线与文件，面板按 core 的最新清单整表刷新（restoreFiles=false 时也刷新）
             if (result?.ok !== false) void this.pushFileChanges(sid);
         } catch (e: any) {
@@ -781,15 +783,20 @@ export class Controller {
         this.saveTimers.set(sid, timer);
     }
 
-    /** 构造会话记录（清洗后）→ 存 Kotlin。空标题/空消息不存（对齐 SessionHistoryManager.saveSession）。 */
+    /** 构造会话记录（清洗后）→ 存 Kotlin。空标题不存；空消息由 Kotlin 侧删掉旧存档（对齐 SessionHistoryManager.saveSession）。 */
     private saveSession(sid: string | undefined): void {
-        const entry = sid ? this.sessions.get(sid) : undefined;
+        if (!sid) return;
+        const pending = this.saveTimers.get(sid);
+        if (pending) {
+            clearTimeout(pending);
+            this.saveTimers.delete(sid);
+        }
+        const entry = this.sessions.get(sid);
         if (!entry) return;
         const wrapper = entry.wrapper;
         const title = wrapper.title;
         if (!title) return;
         const messages = this.sanitizeMessages(wrapper.getMessageHistory() || []);
-        if (messages.length === 0) return;
         const session = {
             id: wrapper.sessionId,
             title,

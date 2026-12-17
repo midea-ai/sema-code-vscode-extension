@@ -45,6 +45,8 @@ export interface SessionController {
     markSessionDraft(sessionId: string): void;
     /** 分支到新聊天：全量复制源会话历史到新会话并以新 tab 打开 */
     branchSession(sessionId: string, beforeMessageUuid?: string): Promise<{ ok: boolean; error?: string }>;
+    /** 立即把当前历史落盘（fork 等直接改动历史的操作后调用，不等 idle 的防抖保存） */
+    persistSession(sessionId: string): Promise<void>;
     /** 代码审查：在指定会话发起审查 */
     startReview(wrapper: SemaSessionWrapper, request: ReviewRequest): Promise<void>;
 }
@@ -123,6 +125,7 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
             closeSession: (sessionId) => this.closeSession(sessionId),
             markSessionDraft: (sessionId) => this.markSessionDraft(sessionId),
             branchSession: (sessionId, beforeMessageUuid) => this.branchToNewChat(sessionId, beforeMessageUuid),
+            persistSession: (sessionId) => this.persistSession(sessionId),
             startReview: (wrapper, request) => this.startReview(wrapper, request),
         };
 
@@ -863,6 +866,22 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
         } catch (error) {
             console.error('Error branching session:', error);
             return fail(t('host.forkFailed', { error: error instanceof Error ? error.message : t('common.unknownError') }));
+        }
+    }
+
+    private async persistSession(sessionId: string): Promise<void> {
+        const pending = this.saveSessionTimers.get(sessionId);
+        if (pending) {
+            clearTimeout(pending);
+            this.saveSessionTimers.delete(sessionId);
+        }
+        const wrapper = this.sessions.get(sessionId);
+        if (!wrapper) return;
+        try {
+            await this.sessionHistoryManager.saveSession(wrapper);
+            this.sessionHistoryWebviewProvider?.refreshSessionList();
+        } catch (error) {
+            console.error('Error saving session:', error);
         }
     }
 

@@ -115,7 +115,11 @@ class SessionHistoryManager(private val project: Project) : PersistentStateCompo
         val title = session.str("title")
         if (id.isEmpty() || title.isEmpty()) return
         val content = session.getAsJsonArray("content") ?: return
-        if (content.size() == 0) return
+        if (content.size() == 0) {
+            // 无可存内容（如 fork 到首条消息前）：删掉旧存档，避免下次加载历史时旧消息重新出现
+            delete(id)
+            return
+        }
         stripAttachmentData(content)
 
         val list = read()
