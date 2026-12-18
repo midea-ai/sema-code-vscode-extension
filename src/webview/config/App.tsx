@@ -135,9 +135,6 @@ const App: React.FC<AppProps> = ({ vscode }) => {
                             setEditImageModel(null);
                             const hasChatModels = !!configRef.current?.modelList?.length;
                             setModelView(hasChatModels ? 'list' : 'add');
-                            if (!hasChatModels) {
-                                setEditNonce(n => n + 1);
-                            }
                         }
                     }
                     if (message.taskId) {
@@ -187,28 +184,30 @@ const App: React.FC<AppProps> = ({ vscode }) => {
         };
     }, []);
 
-    // 离开模型页即退出编辑并回到默认的模型管理页
+    // 离开模型页只退出编辑；停留在新增页时不改视图，返回模型页后草稿仍在
+    // （模型页常驻挂载，见渲染处按 active 切换显示）
     useEffect(() => {
         if (currentPage !== 'models') {
             pendingModelRoleRef.current = null;
             pendingImageRoleRef.current = null;
-            setEditModel(null);
-            setEditImageModel(null);
-            setModelView('list');
+            if (editModelRef.current || editImageModelRef.current) {
+                setEditModel(null);
+                setEditImageModel(null);
+                setModelView('list');
+            }
         }
     }, [currentPage]);
 
+    // 进入新增页不递增 editNonce：表单常驻挂载，用户切页/返回模型管理后再点添加仍能看到未提交的草稿
     const openAddModel = (targetRole?: 'main' | 'quick') => {
         pendingModelRoleRef.current = targetRole ?? null;
         setEditModel(null);
-        setEditNonce(n => n + 1);
         setModelView('add');
     };
 
     const openAddImageModel = (targetRole?: 'image') => {
         pendingImageRoleRef.current = targetRole ?? null;
         setEditImageModel(null);
-        setEditImageNonce(n => n + 1);
         setModelView('addImage');
     };
 
@@ -330,41 +329,40 @@ const App: React.FC<AppProps> = ({ vscode }) => {
 
             {/* 主内容区域 */}
             <div className="main-content">
-                {/* 模型管理页面（默认页 / 独立添加模型页 / 独立添加生图模型页） */}
-                {currentPage === 'models' && (
-                    <div className="page active">
-                        <div style={{ display: modelView === 'list' ? 'block' : 'none' }}>
-                            <ModelManagement
-                                config={config}
-                                vscode={vscode}
-                                activeTab={modelListTab}
-                                onTabChange={setModelListTab}
-                                onAddModel={openAddModel}
-                                onAddImageModel={openAddImageModel}
-                            />
-                        </div>
-                        <div style={{ display: modelView === 'add' ? 'block' : 'none' }}>
-                            <AddModelForm
-                                onSuccess={handleAddModelSuccess}
-                                onCancelEdit={exitEditToList}
-                                editModel={editModel}
-                                editNonce={editNonce}
-                                active={modelView === 'add'}
-                                vscode={vscode}
-                            />
-                        </div>
-                        <div style={{ display: modelView === 'addImage' ? 'block' : 'none' }}>
-                            <AddImageModelForm
-                                onSuccess={handleAddImageSuccess}
-                                onCancelEdit={exitImageEditToList}
-                                editModel={editImageModel}
-                                editNonce={editImageNonce}
-                                active={modelView === 'addImage'}
-                                vscode={vscode}
-                            />
-                        </div>
+                {/* 模型管理页面（默认页 / 独立添加模型页 / 独立添加生图模型页）
+                    常驻挂载、切走时仅隐藏，避免添加表单里已填的内容被卸载清空 */}
+                <div className={`page ${currentPage === 'models' ? 'active' : ''}`}>
+                    <div style={{ display: modelView === 'list' ? 'block' : 'none' }}>
+                        <ModelManagement
+                            config={config}
+                            vscode={vscode}
+                            activeTab={modelListTab}
+                            onTabChange={setModelListTab}
+                            onAddModel={openAddModel}
+                            onAddImageModel={openAddImageModel}
+                        />
                     </div>
-                )}
+                    <div style={{ display: modelView === 'add' ? 'block' : 'none' }}>
+                        <AddModelForm
+                            onSuccess={handleAddModelSuccess}
+                            onCancelEdit={exitEditToList}
+                            editModel={editModel}
+                            editNonce={editNonce}
+                            active={currentPage === 'models' && modelView === 'add'}
+                            vscode={vscode}
+                        />
+                    </div>
+                    <div style={{ display: modelView === 'addImage' ? 'block' : 'none' }}>
+                        <AddImageModelForm
+                            onSuccess={handleAddImageSuccess}
+                            onCancelEdit={exitImageEditToList}
+                            editModel={editImageModel}
+                            editNonce={editImageNonce}
+                            active={currentPage === 'models' && modelView === 'addImage'}
+                            vscode={vscode}
+                        />
+                    </div>
+                </div>
 
                 {/* 系统配置页面 */}
                 {currentPage === 'system' && (

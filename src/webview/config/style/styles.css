@@ -146,6 +146,8 @@ body {
 /* 主内容区域 */
 .main-content {
     flex: 1;
+    /* flex 项默认 min-width:auto 会被内容最小宽度撑开，窄面板下出现整体横向溢出 */
+    min-width: 0;
     overflow-y: auto;
     padding: 20px 24px;
     margin-left: 150px;

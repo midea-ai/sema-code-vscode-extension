@@ -243,13 +243,11 @@ const AddModelForm: React.FC<AddModelFormProps> = ({ onSuccess, onCancelEdit, ed
     };
 
     /**
-     * 编辑目标变化：非空按落盘配置回填（模型名走手动输入分支，避免依赖「获取模型」），
-     * 变为空时整表重置为默认值——同页内点「新增模型」标签退出编辑后，不能把回填的 apiKey/baseURL
-     * 留在一个已解锁的表单里，否则用户以为在编辑，提交却新增了一条。
+     * 编辑目标变化：非空按落盘配置回填（模型名走手动输入分支，避免依赖「获取模型」）；
+     * 变为空时不重置，表单常驻挂载，退出编辑后保留回填内容，回到新增页可改字段继续新增。
      */
     useEffect(() => {
         if (!editModel) {
-            handleProviderChange(DEFAULT_PROVIDER);
             return;
         }
         const preset = isPresetProvider(editModel.provider);
@@ -535,8 +533,8 @@ const AddModelForm: React.FC<AddModelFormProps> = ({ onSuccess, onCancelEdit, ed
 
                             {!isManualInput ? (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                                        <div style={{ flex: 1, minWidth: 0 }}>
+                                    <div className="mm-model-row">
+                                        <div>
                                             <IconSelect
                                                 id="modelNameSelect"
                                                 value={selectedModel}
@@ -562,10 +560,9 @@ const AddModelForm: React.FC<AddModelFormProps> = ({ onSuccess, onCancelEdit, ed
                                         </div>
                                         <button
                                             type="button"
-                                            className={`secondary ${isFetchingModels ? 'btn-loading' : ''}`}
+                                            className={`secondary mm-fetch-btn ${isFetchingModels ? 'btn-loading' : ''}`}
                                             onClick={handleFetchModels}
                                             disabled={isFetchingModels}
-                                            style={{ whiteSpace: 'nowrap', padding: '10px 16px' }}
                                         >
                                             {isFetchingModels && <span className="spinner" />}
                                             {isFetchingModels ? t('config.modelForm.fetchingShort') : t('config.modelForm.fetchModels')}
@@ -622,7 +619,7 @@ const AddModelForm: React.FC<AddModelFormProps> = ({ onSuccess, onCancelEdit, ed
                     <details className="mm-advanced">
                         <summary>
                             <span className="mm-adv-icon"><SlidersIcon size={16} /></span>
-                            <span>{t('config.models.advancedSettings')}</span>
+                            <span className="mm-adv-title">{t('config.models.advancedSettings')}</span>
                             <span className="mm-advanced-summary">{advancedSummary}</span>
                             <span className="mm-adv-chevron"><ChevronDownIcon size={14} /></span>
                         </summary>

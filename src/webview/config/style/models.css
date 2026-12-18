@@ -682,6 +682,8 @@
 .mm-subpage {
     max-width: 720px;
     margin: 0 auto;
+    /* 作为窄面板判断的容器（见下方 @container），不再依赖视口宽度 */
+    container-type: inline-size;
 }
 
 .mm-subpage button[type="button"].mm-back-btn {
@@ -722,8 +724,35 @@
     gap: 16px;
 }
 
+/* 网格子项默认 min-width:auto，内部 nowrap 控件（如模型名 + 获取按钮）会把子项撑出卡片 */
+.mm-subpage-grid > *,
+.mm-advanced-fields > * {
+    min-width: 0;
+}
+
 .mm-subpage-grid .form-group {
     margin-bottom: 0;
+}
+
+.mm-subpage input {
+    min-width: 0;
+}
+
+/* 模型名称一行：下拉 + 获取模型按钮 */
+.mm-model-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.mm-model-row > :first-child {
+    flex: 1;
+    min-width: 0;
+}
+
+.mm-model-row .mm-fetch-btn {
+    white-space: nowrap;
+    padding: 10px 16px;
 }
 
 .mm-subpage-full {
@@ -768,8 +797,16 @@
     transform: rotate(180deg);
 }
 
+.mm-adv-title {
+    white-space: nowrap;
+}
+
 .mm-advanced-summary {
     margin-left: auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 12px;
     font-weight: 400;
     color: var(--vscode-descriptionForeground);
@@ -1024,13 +1061,29 @@
     }
 }
 
-@media (max-width: 640px) {
+@container (max-width: 640px) {
     .mm-subpage-grid,
     .mm-advanced-fields {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .mm-subpage-card {
         padding: 18px;
+    }
+}
+
+/* 更窄时模型名一行上下堆叠，避免「获取模型」按钮把下拉挤出卡片 */
+@container (max-width: 360px) {
+    .mm-model-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .mm-model-row .mm-fetch-btn {
+        width: 100%;
+    }
+
+    .mm-subpage-card {
+        padding: 14px;
     }
 }

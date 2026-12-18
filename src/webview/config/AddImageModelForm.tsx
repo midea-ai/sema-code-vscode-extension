@@ -139,10 +139,9 @@ const AddImageModelForm: React.FC<AddImageModelFormProps> = ({ onSuccess, onCanc
         setMessage({ text: '', type: '' });
     };
 
-    /** 编辑目标变化：非空按落盘配置回填（模型名走手动输入分支），变为空时整表重置为默认值 */
+    /** 编辑目标变化：非空按落盘配置回填（模型名走手动输入分支）；变为空时不重置，保留内容供新增页继续使用 */
     useEffect(() => {
         if (!editModel) {
-            handleProviderChange(DEFAULT_IMAGE_PROVIDER);
             return;
         }
         const preset = isPresetProvider(editModel.provider);
@@ -349,8 +348,8 @@ const AddImageModelForm: React.FC<AddImageModelFormProps> = ({ onSuccess, onCanc
 
                             {pickFromList ? (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                                        <div style={{ flex: 1, minWidth: 0 }}>
+                                    <div className="mm-model-row">
+                                        <div>
                                             <IconSelect
                                                 id="imageModelNameSelect"
                                                 value={selectedModel}
@@ -365,10 +364,9 @@ const AddImageModelForm: React.FC<AddImageModelFormProps> = ({ onSuccess, onCanc
                                         </div>
                                         <button
                                             type="button"
-                                            className={`secondary ${isFetchingModels ? 'btn-loading' : ''}`}
+                                            className={`secondary mm-fetch-btn ${isFetchingModels ? 'btn-loading' : ''}`}
                                             onClick={handleFetchModels}
                                             disabled={isFetchingModels}
-                                            style={{ whiteSpace: 'nowrap', padding: '10px 16px' }}
                                         >
                                             {isFetchingModels && <span className="spinner" />}
                                             {isFetchingModels ? t('config.modelForm.fetchingShort') : t('config.modelForm.fetchModels')}
