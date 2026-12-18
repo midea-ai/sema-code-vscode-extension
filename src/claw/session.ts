@@ -13,6 +13,7 @@ import type { ToolPermissionResponse } from "sema-core/event";
 import type { PermissionLevel } from "sema-core/types";
 
 import type { SemaProcessWrapper } from "../core/semaProcessWrapper";
+import { t } from "../webview/common/i18n/core";
 import { CLAW_SESSION_ID } from "./paths";
 
 export class ClawSession {
@@ -29,7 +30,7 @@ export class ClawSession {
       permissionLevel,
     });
     if (!result.ok) {
-      throw new Error(`claw 会话创建失败：${result.error}`);
+      throw new Error(t('config.claw.sessionCreateFailed', { error: result.error ?? '' }));
     }
     return new ClawSession(result.session, processWrapper, permissionLevel);
   }

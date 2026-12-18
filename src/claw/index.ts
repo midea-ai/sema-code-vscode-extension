@@ -36,6 +36,8 @@ export interface ClawSessionHooks {
   onSessionDetach?: (sessionId: string) => void;
   /** 远程应答权限后触发，宿主据此关闭 chat 页对应会话的权限弹窗。 */
   onPermissionResolved?: (sessionId: string) => void;
+  /** 建 claw 会话前向宿主申请名额：满员时宿主按统一策略回收一个未改动空闲会话；失败返回用户可见报错。 */
+  ensureSessionSlot?: () => Promise<{ ok: boolean; error?: string }>;
 }
 
 export class ClawModule {
@@ -62,6 +64,12 @@ export class ClawModule {
     const claim = this.lock.claim();
     if (!claim.ok) {
       return { ok: false, occupiedBy: { projectPath: claim.heldBy.projectPath } };
+    }
+
+    const slot = await this.hooks.ensureSessionSlot?.();
+    if (slot && !slot.ok) {
+      this.lock.release();
+      return { ok: false, error: slot.error };
     }
 
     try {
