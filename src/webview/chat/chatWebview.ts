@@ -15,6 +15,7 @@ import { buildPasteInput, type PasteAttachment } from '../common/paste';
 import { savePastedText, removePastedText, readPastedText } from '../../utils/pasteAttachments';
 import { buildVizEmbedHtml } from '../../utils/vizEmbed';
 import { parseReviewCommand } from '../../utils/review';
+import { parseHandoffCommand } from '../../utils/handoff';
 
 const FILE_REFERENCE_QUOTE_REGEX = /[\s。，、；：！？""''「」『』（）《》〈〉【】,;!?]/;
 
@@ -202,6 +203,20 @@ export class ChatWebviewProvider {
         const reviewRequest = parseReviewCommand(text);
         if (reviewRequest) {
             await this.sessionController.startReview(wrapper, reviewRequest);
+            return;
+        }
+        // /handoff：写交接文档并产出新会话首条输入，本轮完成后自动开启新会话并发送（见 utils/handoff.ts）
+        const handoffRequest = parseHandoffCommand(text);
+        if (handoffRequest) {
+            if (wrapper.getCurrentState() !== 'idle') {
+                this.postMessage({ type: 'sessionCreateFailed', error: t('chat.handoff.sessionBusy') });
+                return;
+            }
+            if (!wrapper.hasConversationContent()) {
+                this.postMessage({ type: 'sessionCreateFailed', error: t('chat.handoff.emptySession') });
+                return;
+            }
+            wrapper.startHandoff(handoffRequest.focus, text.trim());
             return;
         }
         try {

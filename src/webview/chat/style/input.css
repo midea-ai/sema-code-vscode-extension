@@ -1087,26 +1087,46 @@ svg.provider-logo-openrouter {
     background-color: var(--chat-bg-light);
 }
 
-/* 响应式隐藏：侧边栏变窄时依次隐藏底部左侧元素 */
-/* 第一阶段：AutoEdit 消失 */
-@container (max-width: 320px) {
+/* 响应式隐藏：侧边栏变窄时依次隐藏底部左侧元素（Agent -> 权限 -> 模型） */
+/* 第一阶段：Agent 模式选择器消失 */
+@container (max-width: 360px) {
+    .agent-mode-container,
+    .separator-model {
+        display: none;
+    }
+
+    /* Agent 隐藏后模型与权限整体左移，弹窗改为对齐左侧栏左边界避免向左溢出被裁切 */
+    .model-menu-popup {
+        left: 0;
+        right: auto;
+        transform: none;
+        min-width: min(180px, calc(100cqi - 4px));
+        max-width: min(320px, calc(100cqi - 4px));
+    }
+
+    .permission-level-container {
+        position: static;
+    }
+
+    .permission-level-menu-popup {
+        left: 0;
+        right: auto;
+        min-width: min(200px, 100cqi);
+        max-width: min(260px, 100cqi);
+    }
+}
+
+/* 第二阶段：权限档位选择器消失 */
+@container (max-width: 280px) {
     .permission-level-container,
     .separator-autoedit {
         display: none;
     }
 }
 
-/* 第二阶段：模型选择器消失 */
-@container (max-width: 210px) {
-    .model-info-container,
-    .separator-model {
-        display: none;
-    }
-}
-
-/* 第三阶段：Agent 模式选择器消失 */
+/* 第三阶段：模型选择器消失 */
 @container (max-width: 150px) {
-    .agent-mode-container {
+    .model-info-container {
         display: none;
     }
 }

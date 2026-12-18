@@ -36,8 +36,8 @@ const TokenProgress: React.FC<TokenProgressProps> = React.memo(({ tokenInfo }) =
             <div className="token-tooltip-detail">{formatTokens(tokenInfo.useTokens)} / {formatTokens(tokenInfo.maxTokens)} tokens</div>
         </div>
     );
-    // 占用越高圆环越醒目：>85% 错误色、>60% 警告色；百分比数字只在悬浮时出现
-    const level = percentage > 85 ? 'danger' : percentage > 60 ? 'warn' : '';
+    // 占用越高圆环越醒目：>=70% 错误色、>=50% 警告色；百分比数字只在悬浮时出现
+    const level = percentage >= 70 ? 'danger' : percentage >= 50 ? 'warn' : '';
 
     return (
         <Tooltip content={tooltip}>

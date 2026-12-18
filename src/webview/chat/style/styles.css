@@ -966,6 +966,95 @@ html.jb #output-container {
     font-size: var(--chat-font-base);
 }
 
+/* 1M 上下文超过 50% 一次性建议条：紧贴输入框上方，不遮挡消息区 */
+.context-handoff-banner {
+    display: flex;
+    flex-direction: column;
+    gap: var(--chat-spacing-sm);
+    padding: var(--chat-spacing-sm) var(--chat-spacing-md);
+    border-top: 1px solid var(--chat-border);
+    background-color: var(--chat-bg-panel-header);
+    font-size: var(--chat-font-base);
+}
+
+.context-handoff-header {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--chat-spacing-sm);
+}
+
+.context-handoff-icon {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: var(--chat-color-warning);
+}
+
+.context-handoff-text {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.45;
+    color: var(--chat-text-primary);
+}
+
+.context-handoff-close {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: none;
+    border-radius: var(--chat-radius-sm);
+    color: var(--chat-color-muted);
+    font-size: var(--chat-font-lg);
+    line-height: 1;
+    cursor: pointer;
+}
+
+.context-handoff-close:hover {
+    background-color: var(--chat-bg-hover);
+    color: var(--chat-text-primary);
+}
+
+.context-handoff-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--chat-spacing-sm);
+}
+
+.context-handoff-btn {
+    height: 24px;
+    padding: 0 10px;
+    border-radius: var(--chat-radius-sm);
+    font-size: var(--chat-font-sm);
+    line-height: 1;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: background-color 0.15s ease;
+}
+
+.context-handoff-btn.primary {
+    background-color: var(--chat-bg-button);
+    color: var(--chat-text-button);
+}
+
+.context-handoff-btn.primary:hover {
+    background-color: var(--chat-bg-button-hover);
+}
+
+.context-handoff-btn.secondary {
+    background-color: var(--chat-bg-button-secondary);
+    color: var(--chat-text-button-secondary);
+}
+
+.context-handoff-btn.secondary:hover {
+    background-color: var(--chat-bg-button-secondary-hover);
+}
+
 .bg-tasks-bar-main {
     flex: 1;
     min-width: 0;
@@ -1186,7 +1275,6 @@ html.jb #output-container {
     justify-content: space-between;
     padding: 6px var(--chat-spacing-md);
     user-select: none;
-    transition: background-color 0.15s;
 }
 
 .file-changes-header-left {
@@ -1201,10 +1289,6 @@ html.jb #output-container {
     display: flex;
     align-items: center;
     gap: var(--chat-spacing-xs);
-}
-
-.file-changes-header-left:hover {
-    background-color: var(--chat-bg-hover);
 }
 
 /* 文件变更操作按钮样式 */

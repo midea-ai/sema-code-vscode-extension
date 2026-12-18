@@ -1,5 +1,5 @@
 import { SemaSession } from 'sema-core';
-import { t } from '../webview/common/i18n/core';
+import { t, getLang } from '../webview/common/i18n/core';
 import { parsePasteInput, type PasteAttachment } from '../webview/common/paste';
 import { isAttachmentPath } from '../webview/common/viz';
 import {
@@ -55,7 +55,8 @@ import type {
 // core 未顶层导出 InputSource，从事件数据类型推导
 type InputSource = NonNullable<InputProcessingData['source']>;
 
-import { TOOL_NAME_SEARCH_FILES, TOOL_NAME_SEARCH_CONTENT, TOOL_NAME_SUB_AGENT } from '../utils/tool';
+import { TOOL_NAME_SEARCH_FILES, TOOL_NAME_SEARCH_CONTENT, TOOL_NAME_SUB_AGENT, TOOL_NAME_WRITE_FILE } from '../utils/tool';
+import { buildHandoffInstruction, extractHandoffResult, normalizeHandoffDocPath } from '../utils/handoff';
 
 export type { AgentMode, PermissionLevel };
 
@@ -111,6 +112,8 @@ export interface SessionWrapperCallbacks {
     onUserResponded?: (sessionId: string, permissionSelected?: string) => void;
     /** 标题变化（用于 tab 栏 / 历史保存） */
     onTitleUpdate?: (sessionId: string, title: string) => void;
+    /** /handoff 轮正常完成并提取出新会话首条输入时触发 */
+    onHandoffReady?: (sessionId: string, data: { prompt: string; docPath?: string; agentMode: AgentMode }) => void;
 }
 
 /**
@@ -144,6 +147,14 @@ export class SemaSessionWrapper {
     private lastTodos: any[] = [];
     /** 长期目标最新状态（goal:update 同步，session:ready 回填）；null = 无目标 */
     private lastGoal: GoalState | null = null;
+    /** 本轮异常标记（用户中断 / 会话报错 / 输入撤回） */
+    private turnAbnormal = false;
+    /** 本轮主代理是否已产出最终正文结论（非工具调用且文本非空） */
+    private turnHasConclusion = false;
+    /** /handoff 轮开始前的消息下标；非空表示当前轮正在执行会话交接 */
+    private handoffTurnStartLen: number | null = null;
+    /** /handoff 轮内 WriteFile 写入的交接文档路径（提取首条输入时的兜底来源） */
+    private handoffWrittenDocPath: string | undefined = undefined;
 
     constructor(
         session: SemaSession,
@@ -170,6 +181,18 @@ export class SemaSessionWrapper {
 
     public processUserInput(content: string, orgContent?: string, attachments?: InputImageAttachment[]): void {
         this.session.processUserInput(content, orgContent, attachments);
+    }
+
+    /** 当前会话是否已有有效对话内容（用于空会话拦截 /handoff） */
+    public hasConversationContent(): boolean {
+        return this.messageHistory.some(m => m.type === 'user' || m.type === 'assistant');
+    }
+
+    /** 发起 /handoff 交接：模型写交接文档并产出新会话首条输入，本轮正常结束时经 onHandoffReady 通知宿主 */
+    public startHandoff(focus: string, displayText: string): void {
+        this.handoffTurnStartLen = this.messageHistory.length;
+        this.handoffWrittenDocPath = undefined;
+        this.processUserInput(buildHandoffInstruction(focus, getLang() === 'zh' ? 'zh' : 'en'), displayText);
     }
 
     /** 预览：在该用户消息处恢复文件会改动哪些文件、各自增删行数（只读、同步，无副作用） */
@@ -505,6 +528,7 @@ export class SemaSessionWrapper {
 
             // 中断时 finalize 流式消息，确保 webview 结束流式状态并保留已输出内容
             // 不清空 pendingTaskUpdates：后台子代理可能正在运行并有待节流刷新的卡片进度
+            this.turnAbnormal = true;
             for (const [, msg] of this.streamingAssistantMap) {
                 msg.content.completed = true;
                 this.sendCompleteUpdate(msg.id, { content: msg.content, reasoning: msg.reasoning });
@@ -527,6 +551,7 @@ export class SemaSessionWrapper {
 
         this.session.on<SessionErrorData>('session:error', (data) => {
             console.error('Session error:', data);
+            this.turnAbnormal = true;
             const errorMessage = data.error?.message || 'Unknown error';
             const sessionErrorMsg: Message = {
                 id: this.generateId(),
@@ -560,21 +585,14 @@ export class SemaSessionWrapper {
         this.session.on<{ sessionId: string | null }>('session:cleared', (_data) => {
             this.clearMessageHistory();
             this.setTitle(t('common.newSession'));
-            this.messageHistory.push({
-                id: this.generateId(),
-                type: 'user',
-                content: '/clear',
-            });
-            this.messageHistory.push({
-                id: this.generateId(),
-                type: 'system',
-                content: { type: 'clear', content: '(no content)' },
-            });
             this.lastTodos = [];
             this.lastUsage = null;
             this.lastGoal = null;
+            this.turnAbnormal = false;
+            this.turnHasConclusion = false;
+            this.handoffTurnStartLen = null;
+            this.handoffWrittenDocPath = undefined;
             this.post({ type: 'goalUpdate', goal: null });
-            this.sendContentUpdate();
             this.callbacks.onSessionCleared?.(this.sessionId);
         });
     }
@@ -618,6 +636,9 @@ export class SemaSessionWrapper {
         // 这里同步删掉它的气泡、本轮已流出的思考和 @文件 引用行，原文交给前端放回输入框。
         // 有排队输入时 core 紧接着处理下一批、不会先转 idle，所以在事件到达时就回填
         this.session.on<InputRetractedData>('input:retracted', (data) => {
+            this.turnAbnormal = true;
+            this.handoffTurnStartLen = null;
+            this.handoffWrittenDocPath = undefined;
             const idx = this.messageHistory.findIndex(m => m.type === 'user' && m.uuid === data.inputId);
             if (idx < 0) return;
             const userMsg = this.messageHistory[idx];
@@ -663,9 +684,52 @@ export class SemaSessionWrapper {
 
     private setupMessageListeners(): void {
         this.session.on<StateUpdateData>('state:update', (data) => {
+            const prevState = this.currentState;
             this.currentState = data.state;
-            this.post({ type: 'stateUpdate', state: data.state });
+
+            if (data.state === 'processing') {
+                this.turnAbnormal = false;
+                this.turnHasConclusion = false;
+                this.post({ type: 'stateUpdate', state: data.state });
+                this.callbacks.onStateChange?.(this.sessionId, data.state);
+                return;
+            }
+
+            // processing -> idle：判定本轮是否正常产出最终结论，并处理 /handoff 轮收尾
+            const handoffStart = this.handoffTurnStartLen;
+            const handoffWritten = this.handoffWrittenDocPath;
+            this.handoffTurnStartLen = null;
+            this.handoffWrittenDocPath = undefined;
+
+            const isNormalFinish = prevState === 'processing' && !this.turnAbnormal;
+            const turnCompleted = isNormalFinish && this.turnHasConclusion && handoffStart === null;
+
+            this.post({
+                type: 'stateUpdate',
+                state: data.state,
+                ...(turnCompleted ? { turnCompleted: true } : {}),
+            });
             this.callbacks.onStateChange?.(this.sessionId, data.state);
+
+            if (handoffStart !== null && isNormalFinish) {
+                const turnAssistantText = this.messageHistory
+                    .slice(handoffStart)
+                    .filter(m => m.type === 'assistant' && typeof m.content?.content === 'string')
+                    .map(m => m.content.content as string)
+                    .join('\n\n');
+                const result = extractHandoffResult(
+                    turnAssistantText,
+                    t('chat.handoff.fallbackPrompt'),
+                    handoffWritten
+                );
+                if (result) {
+                    this.callbacks.onHandoffReady?.(this.sessionId, {
+                        prompt: result.prompt,
+                        docPath: result.docPath,
+                        agentMode: this._agentMode,
+                    });
+                }
+            }
         });
 
         this.session.on<ThinkingChunkData & { id?: string; delta?: string }>('message:thinking:chunk', (data) => {
@@ -777,6 +841,9 @@ export class SemaSessionWrapper {
             }
 
             if (messageUpdated) {
+                if (!data.hasToolCalls && typeof data.content === 'string' && data.content.trim().length > 0) {
+                    this.turnHasConclusion = true;
+                }
                 if (streamingMessage) {
                     this.sendCompleteUpdate(streamingMessage.id, {
                         content: streamingMessage.content,
@@ -829,6 +896,28 @@ export class SemaSessionWrapper {
                     toolName: data.toolName,
                 });
                 return;
+            }
+
+            // /handoff 轮写文件时捕获落盘的 .sema/handoffs/*.md 路径作为提取兜底
+            if (this.handoffTurnStartLen !== null && data.toolName === TOOL_NAME_WRITE_FILE) {
+                const raw = data as any;
+                const candidates = [
+                    raw.filePath,
+                    raw.path,
+                    raw.args?.file_path,
+                    raw.args?.path,
+                    raw.title,
+                    typeof raw.content === 'string' ? raw.content : '',
+                ];
+                for (const c of candidates) {
+                    if (typeof c === 'string') {
+                        const found = normalizeHandoffDocPath(c);
+                        if (found) {
+                            this.handoffWrittenDocPath = found;
+                            break;
+                        }
+                    }
+                }
             }
 
             if (SKIP_COMPLETE_TOOLS.has(data.toolName)) {

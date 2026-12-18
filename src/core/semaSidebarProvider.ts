@@ -160,6 +160,10 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
                 onPermissionResolved: (sessionId) => {
                     this.chatWebviewProvider.postMessage({ type: 'closePermissionPanel', sessionId });
                 },
+                ensureSessionSlot: async () => {
+                    if (await this.ensureSessionSlot()) return { ok: true };
+                    return { ok: false, error: t('host.maxSessions', { max: MAX_SESSIONS }) };
+                },
             },
         );
         void this.clawCoordinator.cleanupStaleFileMcp();
@@ -227,6 +231,7 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
                 if (this.isPetEnabled()) setPetSessionState(sessionId, 'working');
             },
             onTitleUpdate: this.handleTitleUpdate,
+            onHandoffReady: this.handleHandoffReady,
         };
     }
 
@@ -240,11 +245,15 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
         sessionId?: string;
         historyContent?: Message[];
         title?: string;
-    } = {}): Promise<{ ok: boolean; error?: string }> {
-        if (!(await this.ensureSessionSlot(opts.sessionId))) {
+        excludeId?: string;
+        silentMaxError?: boolean;
+    } = {}): Promise<{ ok: boolean; sessionId?: string; error?: string; maxReached?: boolean }> {
+        if (!(await this.ensureSessionSlot(opts.excludeId ?? opts.sessionId))) {
             const error = t('host.maxSessions', { max: MAX_SESSIONS });
-            this.chatWebviewProvider.postMessage({ type: 'sessionCreateFailed', error });
-            return { ok: false, error };
+            if (!opts.silentMaxError) {
+                this.chatWebviewProvider.postMessage({ type: 'sessionCreateFailed', error });
+            }
+            return { ok: false, error, maxReached: true };
         }
 
         try {
@@ -265,7 +274,7 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
             if (existing) {
                 this.switchActiveSession(existing.sessionId);
                 this.chatWebviewProvider.postMessage({ type: 'switchToSession', sessionId: existing.sessionId });
-                return { ok: true };
+                return { ok: true, sessionId: existing.sessionId };
             }
 
             const wrapper = new SemaSessionWrapper(
@@ -296,7 +305,7 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
 
             this.wirePetForSession(wrapper.sessionId);
             this.sessionHistoryWebviewProvider?.refreshSessionList();
-            return { ok: true };
+            return { ok: true, sessionId: wrapper.sessionId };
         } catch (error) {
             const msg = error instanceof Error ? error.message : t('chat.createSessionFailed');
             console.error('Error creating session:', error);
@@ -513,18 +522,25 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
 
     // ─── 代码审查 ─────────────────────────────────────────────────────────────
 
-    /** Source Control 标题栏的「Review in SemaCode」：唤出侧边栏，在当前会话审查未提交的改动 */
+    /** Source Control 标题栏的「Review in SemaCode」：唤出侧边栏，新建会话审查未提交的改动 */
     public async reviewUncommitted(): Promise<void> {
         try {
             await vscode.commands.executeCommand('sema-vscode-view.focus');
         } catch { /* 视图不可用时仍尝试 */ }
-        // 首次唤出侧边栏时，首个会话由前端加载完成后创建，等它就绪
-        const wrapper = await this.waitForActiveSession();
-        if (!wrapper) {
+        // 首次唤出侧边栏时，首个会话由前端加载完成后创建；等它就绪，保证 webview 能收到新会话消息
+        const active = await this.waitForActiveSession();
+        if (!active) {
             vscode.window.showWarningMessage(t('host.review.noSession'));
             return;
         }
-        await this.startReview(wrapper, { kind: 'uncommitted' });
+        const created = await this.createNewSession({ agentMode: 'Agent' });
+        if (!created.ok || !created.sessionId) return;
+        const fresh = await this.waitForSessionReady(created.sessionId);
+        if (!fresh) {
+            vscode.window.showWarningMessage(t('host.review.noSession'));
+            return;
+        }
+        await this.startReview(fresh, { kind: 'uncommitted' });
     }
 
     /**
@@ -575,6 +591,48 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
             console.error('Error starting review:', error);
             vscode.window.showErrorMessage(t('host.review.failed', { error: error instanceof Error ? error.message : t('common.unknownError') }));
         }
+    }
+
+    /** 等指定会话就绪（core 发出 session:ready）；超时返回 undefined */
+    private async waitForSessionReady(sessionId: string): Promise<SemaSessionWrapper | undefined> {
+        const deadline = Date.now() + SESSION_READY_TIMEOUT_MS;
+        for (;;) {
+            const wrapper = this.sessions.get(sessionId);
+            if (wrapper?.isReady()) return wrapper;
+            if (!wrapper || Date.now() >= deadline) return undefined;
+            await new Promise(resolve => setTimeout(resolve, 100));
+        }
+    }
+
+    /** /handoff 轮完成：未满上限则新开会话填入首条输入并发送；已满 5 个则提示用户手动复制继续 */
+    private handleHandoffReady = (
+        sourceSessionId: string,
+        data: { prompt: string; docPath?: string; agentMode: AgentMode }
+    ): void => {
+        void this.executeHandoffToNewSession(sourceSessionId, data);
+    };
+
+    private async executeHandoffToNewSession(
+        sourceSessionId: string,
+        data: { prompt: string; docPath?: string; agentMode: AgentMode }
+    ): Promise<void> {
+        const created = await this.createNewSession({
+            agentMode: data.agentMode,
+            excludeId: sourceSessionId,
+            silentMaxError: true,
+        });
+        if (!created.ok || !created.sessionId) {
+            if (created.maxReached) {
+                this.chatWebviewProvider.postMessage({
+                    type: 'sessionCreateFailed',
+                    error: t('chat.handoff.maxSessions', { max: MAX_SESSIONS }),
+                });
+            }
+            return;
+        }
+        const fresh = await this.waitForSessionReady(created.sessionId);
+        if (!fresh) return;
+        fresh.processUserInput(data.prompt);
     }
 
     /** 等当前活跃会话就绪（core 发出 session:ready）；超时返回 undefined */

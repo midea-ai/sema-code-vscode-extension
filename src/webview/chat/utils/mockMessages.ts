@@ -1284,6 +1284,11 @@ python3 SKILL_DIR/scripts/xlsx_insert_row.py /tmp/work/ --at 6 ...  # insert row
             isBackground: false,
         },
     ],
+    ContextHandoffBanner: [
+        {
+            tokenInfo: { useTokens: 682000, maxTokens: 1000000, promptTokens: 0 },
+        },
+    ],
     ForkDialog: [
         {
             preview: {

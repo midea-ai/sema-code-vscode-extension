@@ -1,5 +1,6 @@
 import { t } from '../webview/common/i18n/core';
 import { REVIEW_COMMAND } from './review';
+import { HANDOFF_COMMAND } from './handoff';
 
 // 快捷命令配置类型
 export interface ShortcutCommand {
@@ -22,6 +23,10 @@ export const getBuiltinShortcutCommands = (): ShortcutCommand[] => [
         text: "compact",
         desc: t('chat.cmd.compact'),
         send: true  // 设置为true 点击后直接发送不给输入
+    },
+    {
+        text: HANDOFF_COMMAND,
+        desc: t('chat.cmd.handoff')
     },
     {
         text: "quickchat",

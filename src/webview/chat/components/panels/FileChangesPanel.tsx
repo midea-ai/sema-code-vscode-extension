@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { VscodeApi, FileChange } from '../../types';
 import { ToggleIcon, CancelCircleIcon } from '../ui/IconButton';
 import { FileLabel } from '../../utils/fileRefDisplay';
@@ -10,6 +10,8 @@ interface FileChangesPanelProps {
     changes: FileChange[];
     vscode: VscodeApi;
     onScrollToBottom?: () => void;
+    /** 输入框上方其他状态条（目标 / 后台任务 / 交接提醒）的数量：数量增加（有新条出现）时自动收起面板 */
+    statusBarCount?: number;
 }
 
 /** 不可文本比较时的状态文案；可比较但只是编码/换行变了时给「格式变化」 */
@@ -26,9 +28,18 @@ const statusKey = (change: FileChange) => {
  * 文件变更面板：条目来自宿主下发的 core 会话基线清单（已按绝对路径去重、已过滤无差异项），
  * 这里只负责展示与转发「打开 diff / 放弃修改」，不再自己统计或保存快照。
  */
-const FileChangesPanel: React.FC<FileChangesPanelProps> = ({ changes, vscode, onScrollToBottom }) => {
+const FileChangesPanel: React.FC<FileChangesPanelProps> = ({ changes, vscode, onScrollToBottom, statusBarCount = 0 }) => {
     const t = useT();
     const [isExpanded, setIsExpanded] = useState(true);
+    const prevStatusBarCountRef = useRef(statusBarCount);
+
+    // 新的状态条出现时，若面板处于展开状态就收起，等同用户手动点一下折叠；不阻止之后手动展开
+    useEffect(() => {
+        if (statusBarCount > prevStatusBarCountRef.current) {
+            setIsExpanded(false);
+        }
+        prevStatusBarCountRef.current = statusBarCount;
+    }, [statusBarCount]);
 
     useEffect(() => {
         if (isExpanded && onScrollToBottom) {

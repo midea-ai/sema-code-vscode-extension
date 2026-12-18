@@ -10,7 +10,7 @@ import { FILE_LABEL_ICON } from './fileRefDisplay';
 import { t, type I18nKey } from '../../common/i18n/core';
 import { BOT_SVG, SPARKLES_SVG, SQUARE_SLASH_SVG } from '../../config/utils/svgIcons';
 
-export type SkillIconName = 'chart' | 'chrome' | 'telescope' | 'puzzle' | 'eraser' | 'database' | 'messageQuestion' | 'target' | 'searchCheck' | 'notebookText' | 'route' | 'sparkles' | 'bot' | 'squareSlash';
+export type SkillIconName = 'chart' | 'chrome' | 'telescope' | 'puzzle' | 'eraser' | 'database' | 'messageQuestion' | 'target' | 'searchCheck' | 'notebookText' | 'route' | 'handoff' | 'sparkles' | 'bot' | 'squareSlash';
 
 export interface SkillDisplay {
     /** 图标（二选一）：file = 复用文件图标，按后缀取（.docx / .xlsx / .pptx / .pdf）；icon = 内置 SVG */
@@ -43,6 +43,7 @@ export const SKILL_DISPLAY: Record<string, SkillDisplay> = {
 export const COMMAND_DISPLAY: Record<string, SkillDisplay> = {
     'clear':     { icon: 'eraser',          nameKey: 'chat.cmd.clear.name',     descKey: 'chat.cmd.clear' },
     'compact':   { icon: 'database',        nameKey: 'chat.cmd.compact.name',   descKey: 'chat.cmd.compact' },
+    'handoff':   { icon: 'handoff',         nameKey: 'chat.cmd.handoff.name',   descKey: 'chat.cmd.handoff' },
     'quickchat': { icon: 'messageQuestion', nameKey: 'chat.cmd.quickchat.name', descKey: 'chat.cmd.quickchat' },
     'goal':      { icon: 'target',          nameKey: 'chat.cmd.goal.name',      descKey: 'chat.cmd.goal' },
     'review':    { icon: 'searchCheck',     nameKey: 'chat.cmd.review.name',    descKey: 'chat.cmd.review' },
@@ -55,6 +56,7 @@ const lucideSvg = (inner: string): string =>
 const SKILL_ICON_SVG: Record<SkillIconName, string> = {
     eraser: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/></svg>',
     database: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg>',
+    handoff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14"/><path d="M21 12H7"/><path d="m15 18 6-6-6-6"/></svg>',
     messageQuestion: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>',
     target: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>',
     searchCheck: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 11 2 2 4-4"/><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',

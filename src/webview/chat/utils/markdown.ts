@@ -37,11 +37,14 @@ export function renderMarkdownToHtml(content: string, vscode?: any): string {
   // 步骤1: 提取代码块
   // 按 CommonMark 取开栏符同一行的 info string 作语言标记（取首个空白前的词，如 ```ts / ```bash title=x），
   // 不维护语言白名单：任何简写（ts/js/py/zsh/diff...）都能识别，不会漏到代码内容里。
-  // info 行必须以换行结束才算语言标记，单行 ```code``` 写法整体视为代码内容
-  processedContent = processedContent.replace(/```(?:([^\n`\s]*)[^\n`]*\n)?([\s\S]*?)```/g, (match, info, code) => {
-    const processedCode = String(code).replace(/^\n+/, '').replace(/\s+$/, '');
-    const lang = String(info ?? '').toLowerCase();
-    const langClass = /^[\w+#.-]+$/.test(lang) ? ` class="language-${escapeHtml(lang)}"` : '';
+  // 围栏必须行首出现，行内的 ```` ```handoff ```` 这类多反引号内联代码不会被误当成代码块
+  processedContent = extractFencedCodeBlocks(processedContent, (info, code) => {
+    const processedCode = code.replace(/^\n+/, '').replace(/\s+$/, '');
+    const lang = info.toLowerCase();
+    // handoff 是交接首条输入代码块，不走 hljs 语法高亮（避免未知语言告警），保留工具栏复制按钮
+    const langClass = lang === 'handoff'
+      ? ' class="nohighlight"'
+      : (/^[\w+#.-]+$/.test(lang) ? ` class="language-${escapeHtml(lang)}"` : '');
 
     const escapedCode = escapeHtml(processedCode);
     // 占位符前后补换行，保证代码块独占一行：段落组装时按块级节点处理，不会被包进 <p>（div 不能嵌在 p 里）
@@ -541,6 +544,39 @@ function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, ch => HTML_ESCAPE_MAP[ch]);
 }
 
+/**
+ * 逐行提取围栏代码块（CommonMark 围栏规则）：
+ * - 开栏符：行首最多 3 个空格缩进 + 不少于 3 个反引号，同行剩余部分为 info string（不能含反引号）；
+ *   取首个空白前的词作语言标记（如 ```ts / ```bash title=x）。
+ * - 闭合围栏：行首最多 3 个空格缩进 + 不少于开栏符长度的反引号，其后只允许空白。
+ * 行内出现的 ``` 不是围栏，交给后续内联代码处理（避免 ```` ```handoff ```` 这类内联代码被误切成代码块）；
+ * 未闭合的围栏（流式输出尚未收到闭合围栏）保持原文不动。
+ */
+function extractFencedCodeBlocks(content: string, replaceBlock: (lang: string, code: string) => string): string {
+  const lines = content.split('\n');
+  const result: string[] = [];
+  const openRe = /^ {0,3}(`{3,})([^`]*)$/;
+  for (let i = 0; i < lines.length; i++) {
+    const open = lines[i].match(openRe);
+    if (!open) {
+      result.push(lines[i]);
+      continue;
+    }
+    const fenceLength = open[1].length;
+    const closeRe = new RegExp(`^ {0,3}\`{${fenceLength},}[ \\t]*$`);
+    let end = i + 1;
+    while (end < lines.length && !closeRe.test(lines[end])) end++;
+    if (end >= lines.length) {
+      result.push(lines[i]);
+      continue;
+    }
+    const info = open[2].trim().split(/\s+/)[0] ?? '';
+    result.push(replaceBlock(info, lines.slice(i + 1, end).join('\n')));
+    i = end;
+  }
+  return result.join('\n');
+}
+
 /** 只在当前行内寻找同长度的闭合反引号，避免未闭合片段吞掉后续 Markdown 块。 */
 function extractInlineCode(content: string, replaceCode: (code: string) => string): string {
   return content.split('\n').map(line => {
@@ -580,8 +616,13 @@ function extractInlineCode(content: string, replaceCode: (code: string) => strin
         i = openerEnd;
         continue;
       }
-      const code = line.slice(openerEnd, close).replace(/\\`/g, '`');
-      result += replaceCode(code);
+      let code = line.slice(openerEnd, close);
+      // CommonMark：首尾各有一个空格且内容不全是空格时，两端各去掉一个空格
+      // （`` ```` ```handoff ```` `` 这类用更多反引号包裹的内联代码书写习惯）
+      if (code.length >= 2 && code.startsWith(' ') && code.endsWith(' ') && code.trim() !== '') {
+        code = code.slice(1, -1);
+      }
+      result += replaceCode(code.replace(/\\`/g, '`'));
       i = close + delimiterLength;
     }
     return result;

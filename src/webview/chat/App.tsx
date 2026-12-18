@@ -26,6 +26,8 @@ import ForkDialog from './components/ui/ForkDialog';
 import ProcessingSpinner from './components/ui/ProcessingSpinner';
 import { useT, setLang, type Language } from '../common/i18n/react';
 import ModelConfigReminder from './components/ui/ModelConfigReminder';
+import { shouldSuggestHandoff, HANDOFF_COMMAND } from '../../utils/handoff';
+import ContextHandoffBanner from './components/ui/ContextHandoffBanner';
 import { PREVIEW_MODE, getPreviewMessages, mockDialogMap, isPreviewActive } from './utils/mockMessages';
 import { groupMessages, getToolName, getToolTitle } from './utils/groupMessages';
 import { setPathEnv } from './utils/pathDisplay';
@@ -82,11 +84,20 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
     activeRef.current = active;
     const messagesDirtyRef = useRef<boolean>(false);
     const [progressMessage, setProgressMessage] = useState<string>('');
-    const [tokenInfo, setTokenInfo] = useState<TokenInfo>({ useTokens: 0, maxTokens: 0, promptTokens: 0 });
+    const handoffPreview = isPreviewActive('ContextHandoffBanner');
+    const [tokenInfo, setTokenInfo] = useState<TokenInfo>(handoffPreview ? mockDialogMap.ContextHandoffBanner[0].tokenInfo : { useTokens: 0, maxTokens: 0, promptTokens: 0 });
+    const tokenInfoRef = useRef<TokenInfo>(tokenInfo);
+    tokenInfoRef.current = tokenInfo;
     const [inputDisabled, setInputDisabled] = useState<boolean>(true);
     // null 表示用默认文案（按禁用态取「初始化中」/「请输入需求」，随语言切换），非空为宿主指定的提示
     const [inputPlaceholderMsg, setInputPlaceholderMsg] = useState<string | null>(null);
     const [processingState, setProcessingState] = useState<'idle' | 'processing'>('idle');
+    const processingStateRef = useRef<'idle' | 'processing'>('idle');
+    processingStateRef.current = processingState;
+    /** 上下文超过 50% 一次性建议条：仅在内存按会话记录，单会话最多展示一次 */
+    const [showHandoffBanner, setShowHandoffBanner] = useState<boolean>(handoffPreview);
+    const handoffSuggestedRef = useRef<boolean>(false);
+    const lastTurnCompletedRef = useRef<boolean>(false);
     const [fileChanges, setFileChanges] = useState<FileChange[]>(isPreviewActive('FileChangesPanel') ? (mockDialogMap.FileChangesPanel?.[0]?.changes || []) : []);
     const [todos, setTodos] = useState<TodoItem[]>(isPreviewActive('TodosPanel') ? (mockDialogMap.TodosPanel?.[0]?.todos || []) : []);
     const [modelName, setModelName] = useState<string>('');
@@ -288,10 +299,35 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
                     setProgressMessage(message.message);
                     break;
                 case 'stateUpdate':
+                    processingStateRef.current = message.state;
                     setProcessingState(message.state);
+                    if (message.state === 'processing') {
+                        lastTurnCompletedRef.current = false;
+                        setShowHandoffBanner(false);
+                    } else {
+                        lastTurnCompletedRef.current = !!message.turnCompleted;
+                        if (
+                            message.turnCompleted
+                            && !handoffSuggestedRef.current
+                            && shouldSuggestHandoff(tokenInfoRef.current)
+                        ) {
+                            handoffSuggestedRef.current = true;
+                            setShowHandoffBanner(true);
+                        }
+                    }
                     break;
                 case 'updateTokenInfo':
+                    tokenInfoRef.current = message.tokenInfo;
                     setTokenInfo(message.tokenInfo);
+                    if (
+                        processingStateRef.current === 'idle'
+                        && lastTurnCompletedRef.current
+                        && !handoffSuggestedRef.current
+                        && shouldSuggestHandoff(message.tokenInfo)
+                    ) {
+                        handoffSuggestedRef.current = true;
+                        setShowHandoffBanner(true);
+                    }
                     break;
                 case 'enableInput':
                     setInputDisabled(false);
@@ -359,7 +395,11 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
                     setDialogQueue(prev => prev.filter(d => d.type !== 'planExit'));
                     break;
                 case 'resetTokenInfo':
+                    tokenInfoRef.current = { useTokens: 0, maxTokens: 0, promptTokens: 0 };
                     setTokenInfo({ useTokens: 0, maxTokens: 0, promptTokens: 0 });
+                    setShowHandoffBanner(false);
+                    lastTurnCompletedRef.current = false;
+                    handoffSuggestedRef.current = false;
                     break;
                 case 'agentModeUpdate':
                     if (message.mode) {
@@ -761,6 +801,7 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
     const handleSend = (text: string, files: SelectedFile[], attachments: ImageAttachment[] = [], pastes: PasteAttachment[] = []) => {
         setStickState(true);
         setInputPrediction('');
+        setShowHandoffBanner(false);
         if (processingState !== 'processing') {
             setSpinnerAccumulatedSeconds(0);
             spinnerStartTimeRef.current = 0;
@@ -921,14 +962,11 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
         });
     };
 
-    // 清空记录（'/clear' 用户气泡 + system clear）只是操作反馈：清空后已有新的用户输入时不再展示在顶部
-    const visibleMessages = useMemo(() => {
-        const isClearMarker = (m: Message) =>
-            (m.type === 'user' && m.content === '/clear')
-            || (m.type === 'system' && m.content?.type === 'clear');
-        const hasNewUserInput = messages.some(m => m.type === 'user' && m.content !== '/clear');
-        return hasNewUserInput ? messages.filter(m => !isClearMarker(m)) : messages;
-    }, [messages]);
+    // 清空不在消息流留记录；这里过滤掉旧存档里遗留的 '/clear' 用户气泡与 system clear
+    const visibleMessages = useMemo(() => messages.filter(m =>
+        !((m.type === 'user' && m.content === '/clear')
+        || (m.type === 'system' && m.content?.type === 'clear'))
+    ), [messages]);
 
     const renderedContent = useMemo(() => {
         const shouldShowThinkingText = thinkingEnabled && showThinkingText;
@@ -1133,6 +1171,11 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
         [visibleMessages, processingState],
     );
     const runningTasksList = useMemo(() => Array.from(runningTasks.values()), [runningTasks]);
+    // 输入框上方其他状态条的数量：新条出现时用于收起待办 / 文件变更面板
+    const statusBarCount =
+        (goal && goal.status !== 'completed' ? 1 : 0) +
+        (runningTasksList.length > 0 ? 1 : 0) +
+        (showHandoffBanner ? 1 : 0);
 
     return (
         <SessionContext.Provider value={sessionId}>
@@ -1252,8 +1295,13 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
                     </button>
                 )}
                 </div>
-                <TodosPanel todos={todos} onScrollToBottom={scrollToBottom} />
-                <FileChangesPanel changes={fileChanges} vscode={vscode} onScrollToBottom={scrollToBottom} />
+                <TodosPanel todos={todos} onScrollToBottom={scrollToBottom} statusBarCount={statusBarCount} />
+                <FileChangesPanel
+                    changes={fileChanges}
+                    vscode={vscode}
+                    onScrollToBottom={scrollToBottom}
+                    statusBarCount={statusBarCount}
+                />
                 {/* 长期目标状态条：紧贴输入框上方（文件面板之下）；有目标即显示（含暂停 / 受阻，便于恢复或清除），完成后不再展示，记录留在轮末达成块 */}
                 {goal && goal.status !== 'completed' && (
                     <GoalBar
@@ -1269,6 +1317,25 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
                         onOpen={(taskId) => vscode.postMessage({ type: 'openConfig', page: 'task', taskId })}
                         onStop={(taskId) => vscode.postMessage({ type: 'stopBgTask', taskId })}
                         onStopAll={() => vscode.postMessage({ type: 'stopAllBgTasks' })}
+                    />
+                )}
+                {/* 上下文超过 50% 一次性建议条：本轮正常产出结论进入空闲后展示 */}
+                {showHandoffBanner && (
+                    <ContextHandoffBanner
+                        tokenInfo={tokenInfo}
+                        onHandoff={() => {
+                            setShowHandoffBanner(false);
+                            handleSend(`/${HANDOFF_COMMAND}`, [], [], []);
+                        }}
+                        onNewSession={() => {
+                            setShowHandoffBanner(false);
+                            vscode.postMessage({ type: 'createSession', mode: agentMode });
+                        }}
+                        onCompact={() => {
+                            setShowHandoffBanner(false);
+                            handleSend('/compact', [], [], []);
+                        }}
+                        onDismiss={() => setShowHandoffBanner(false)}
                     />
                 )}
                 <InputBox

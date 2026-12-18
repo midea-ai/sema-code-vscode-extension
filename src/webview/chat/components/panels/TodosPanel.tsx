@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ToggleIcon, CheckIcon } from '../ui/IconButton';
 import { getTodoStatusIcon } from '../../utils/symbols';
 
@@ -12,10 +12,21 @@ interface TodoItem {
 interface TodosPanelProps {
     todos: TodoItem[];
     onScrollToBottom?: () => void;
+    /** 输入框上方其他状态条（目标 / 后台任务 / 交接提醒）的数量：数量增加（有新条出现）时自动收起面板 */
+    statusBarCount?: number;
 }
 
-const TodosPanel: React.FC<TodosPanelProps> = ({ todos, onScrollToBottom }) => {
+const TodosPanel: React.FC<TodosPanelProps> = ({ todos, onScrollToBottom, statusBarCount = 0 }) => {
     const [isExpanded, setIsExpanded] = useState(false);
+    const prevStatusBarCountRef = useRef(statusBarCount);
+
+    // 新的状态条出现时，若面板处于展开状态就收起，等同用户手动点一下折叠；不阻止之后手动展开
+    useEffect(() => {
+        if (statusBarCount > prevStatusBarCountRef.current) {
+            setIsExpanded(false);
+        }
+        prevStatusBarCountRef.current = statusBarCount;
+    }, [statusBarCount]);
 
     useEffect(() => {
         if (isExpanded && onScrollToBottom) {

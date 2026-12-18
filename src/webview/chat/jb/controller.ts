@@ -7,6 +7,7 @@ import { Transport } from './transport';
 import { RemoteCore, RemoteSession } from './remote';
 import { normalizeLang, t } from '../../common/i18n/core';
 import { buildPasteInput, type PasteAttachment } from '../../common/paste';
+import { parseHandoffCommand } from '../../../utils/handoff';
 
 /** 同时打开的会话上限（对齐 semaProcessWrapper.MAX_SESSIONS = 5，本地常量避免拽入 node 依赖）。 */
 const MAX_SESSIONS = 5;
@@ -144,6 +145,7 @@ export class Controller {
             onOpenAgentDetail: (sessionId, taskId) => this.postToApp({ type: 'openAgentDetail', sessionId, taskId }),
             onUserResponded: () => {},
             onTitleUpdate: (sessionId, title) => this.postToApp({ type: 'sessionTitleUpdate', sessionId, title }),
+            onHandoffReady: (sessionId, data) => { void this.executeHandoffToNewSession(sessionId, data); },
         };
     }
 
@@ -295,12 +297,14 @@ export class Controller {
      * 建会话。复刻 VSCode createNewSession 的历史重放：传 sessionId → sema-core 按 id 重新
      * 水合 LLM 上下文（可续聊）；传 historyContent → 纯客户端把历史 UI 消息灌回 React。
      */
-    private async createSession(opts: { agentMode?: any; permissionLevel?: any; sessionId?: string; historyContent?: any[]; title?: string } = {}): Promise<{ ok: boolean; error?: string }> {
+    private async createSession(opts: { agentMode?: any; permissionLevel?: any; sessionId?: string; historyContent?: any[]; title?: string; excludeId?: string; silentMaxError?: boolean } = {}): Promise<{ ok: boolean; sessionId?: string; error?: string; maxReached?: boolean }> {
         // 会话数上限（对齐 VSCode createNewSession）：先回收一个打开后没有变化的会话腾位置。
-        if (!(await this.ensureSessionSlot(opts.sessionId))) {
+        if (!(await this.ensureSessionSlot(opts.excludeId ?? opts.sessionId))) {
             const error = t('host.maxSessions', { max: MAX_SESSIONS });
-            this.postToApp({ type: 'sessionCreateFailed', error });
-            return { ok: false, error };
+            if (!opts.silentMaxError) {
+                this.postToApp({ type: 'sessionCreateFailed', error });
+            }
+            return { ok: false, error, maxReached: true };
         }
         // 建会话即透传 per-session 档位/模式（D7）；无值时回落系统配置的默认档位。
         const permissionLevel = opts.permissionLevel ?? await this.getDefaultPermissionLevel();
@@ -315,7 +319,7 @@ export class Controller {
             this.core.setActiveSession(res.sessionId);
             this.postToApp({ type: 'switchToSession', sessionId: res.sessionId });
             this.reportState();
-            return { ok: true };
+            return { ok: true, sessionId: res.sessionId };
         }
         const remote = new RemoteSession(res.sessionId, this.t);
         const wrapper = new SemaSessionWrapper(remote as any, this.callbacks, opts.agentMode ?? 'Agent', permissionLevel);
@@ -341,7 +345,39 @@ export class Controller {
         this.draftSessionIds.delete(res.sessionId);
         this.touchedSessionIds.delete(res.sessionId);
         this.reportState();
-        return { ok: true };
+        return { ok: true, sessionId: res.sessionId };
+    }
+
+    /** /handoff 轮完成：未满上限则新开会话填入首条输入并发送；已满 5 个则提示用户手动复制继续 */
+    private async executeHandoffToNewSession(
+        sourceSessionId: string,
+        data: { prompt: string; docPath?: string; agentMode: any }
+    ): Promise<void> {
+        const created = await this.createSession({
+            agentMode: data.agentMode,
+            excludeId: sourceSessionId,
+            silentMaxError: true,
+        });
+        if (!created.ok || !created.sessionId) {
+            if (created.maxReached) {
+                this.postToApp({
+                    type: 'sessionCreateFailed',
+                    error: t('chat.handoff.maxSessions', { max: MAX_SESSIONS }),
+                });
+            }
+            return;
+        }
+        const deadline = Date.now() + 10_000;
+        for (;;) {
+            const entry = this.sessions.get(created.sessionId);
+            if (!entry) return;
+            if (entry.wrapper.isReady()) {
+                entry.wrapper.processUserInput(data.prompt);
+                return;
+            }
+            if (Date.now() >= deadline) return;
+            await new Promise(resolve => setTimeout(resolve, 100));
+        }
     }
 
     /**
@@ -406,6 +442,20 @@ export class Controller {
     private handleUserInput(sid: string | undefined, text: string, files?: Array<any>, attachments?: any, pastes?: PasteAttachment[]): void {
         const entry = sid ? this.sessions.get(sid) : undefined;
         if (!entry) return;
+        // /handoff：写交接文档并产出新会话首条输入，本轮完成后自动开启新会话并发送（对齐 chatWebview）
+        const handoffRequest = parseHandoffCommand(text);
+        if (handoffRequest) {
+            if (entry.wrapper.getCurrentState() !== 'idle') {
+                this.postToApp({ type: 'sessionCreateFailed', error: t('chat.handoff.sessionBusy') });
+                return;
+            }
+            if (!entry.wrapper.hasConversationContent()) {
+                this.postToApp({ type: 'sessionCreateFailed', error: t('chat.handoff.emptySession') });
+                return;
+            }
+            entry.wrapper.startHandoff(handoffRequest.focus, text.trim());
+            return;
+        }
         const body = text;
         // @file 引用编码（对齐 chatWebview.handleUserInput）：把内联的 display 引用替换成 encoded（含引号转义），
         // 再把 content 里尚缺的引用补到末尾。
