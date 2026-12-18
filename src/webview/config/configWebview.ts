@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { SemaProcessWrapper } from '../../core/semaProcessWrapper';
-import { defaultConfig, DEFAULT_CUSTOM_RULES } from './default/defaultConfig';
+import { defaultConfig, DEFAULT_CUSTOM_RULES, LOCAL_SYSTEM_CONFIG_KEYS } from './default/defaultConfig';
 import { SkillCatalogManager, CatalogScope } from '../../managers/SkillCatalogManager';
 import { DesignCatalogManager } from '../../managers/DesignCatalogManager';
 import { AgentConfig } from './types/agent';
@@ -26,9 +26,6 @@ const nodeImportFs: ImportFs = {
     writeFile: async (p, content) => { await fs.promises.mkdir(path.dirname(p), { recursive: true }); await fs.promises.writeFile(p, content, 'utf8'); },
     copyDir: async (src, dst) => { await fs.promises.mkdir(path.dirname(dst), { recursive: true }); await fs.promises.cp(src, dst, { recursive: true, errorOnExist: false }); },
 };
-
-/** 仅落宿主本地、不推 sema-core 的系统配置键（对齐 semaProcessWrapper.LOCAL_SYSTEM_CONFIG_KEYS） */
-const LOCAL_SYSTEM_CONFIG_KEYS = new Set(['enablePet', 'showThinkingText', 'defaultPermissionLevel', 'enableBrowserControl']);
 
 export class ConfigWebviewProvider {
     private panel?: vscode.WebviewPanel;
@@ -628,24 +625,29 @@ export class ConfigWebviewProvider {
 
     private async resetSystemConfig() {
         if (!await this.confirm(t('host.cfg.resetConfirm'), t('host.cfg.resetLabel'))) return;
-        await this.execute('resetSystemConfigResult', t('host.cfg.op.resetSystem'), async () => {
-            // 重置不改界面语言：lang 保留当前值，customRules 取当前语言对应的默认规则，其余字段回默认。
-            // enableBrowserControl 只允许由 BrowserControlManager 在动作成功后写入，重置时保留当前值，避免键与实际 skill/MCP 状态脱节
-            // modelOrder / imageModelOrder 是用户的展示偏好（拖拽顺序），不属于系统配置语义，整包覆盖写会丢掉，这里保留
-            const current = this.coreManager.getSystemConfig() as Record<string, any>;
-            const lang = normalizeLang(current.lang);
-            const resetConfig = {
-                ...defaultConfig, lang, customRules: DEFAULT_CUSTOM_RULES[lang],
-                enableBrowserControl: !!current.enableBrowserControl,
-                modelOrder: current.modelOrder, imageModelOrder: current.imageModelOrder
-            };
-            await this.coreManager.updateSystemConfig(resetConfig);
-            this.postMessage({ command: 'resetSystemConfigResult', success: true, data: resetConfig, message: t('host.cfg.systemReset') });
-            this.onSystemConfigChanged?.('skipFileEditPermission', defaultConfig.skipFileEditPermission);
-            this.onSystemConfigChanged?.('thinking', defaultConfig.thinking);
-            this.onSystemConfigChanged?.('showThinkingText', defaultConfig.showThinkingText);
-            this.onSystemConfigChanged?.('enablePet', defaultConfig.enablePet);
-        });
+        await this.execute(
+            'resetSystemConfigResult',
+            t('host.cfg.op.resetSystem'),
+            async () => {
+                // 重置不改界面语言：lang 保留当前值，customRules 取当前语言对应的默认规则，其余字段回默认。
+                // enableBrowserControl 关联实际 skill/MCP 状态，enablePet 属于独立宿主附加功能，重置时均保留当前值
+                // modelOrder / imageModelOrder 是用户的展示偏好（拖拽顺序），不属于系统配置语义，整包覆盖写会丢掉，这里保留
+                const current = this.coreManager.getSystemConfig() as Record<string, any>;
+                const lang = normalizeLang(current.lang);
+                const resetConfig = {
+                    ...defaultConfig, lang, customRules: DEFAULT_CUSTOM_RULES[lang],
+                    enablePet: !!current.enablePet,
+                    enableBrowserControl: !!current.enableBrowserControl,
+                    modelOrder: current.modelOrder, imageModelOrder: current.imageModelOrder
+                };
+                await this.coreManager.updateSystemConfig(resetConfig);
+                this.onSystemConfigChanged?.('skipFileEditPermission', defaultConfig.skipFileEditPermission);
+                this.onSystemConfigChanged?.('thinking', defaultConfig.thinking);
+                this.onSystemConfigChanged?.('showThinkingText', defaultConfig.showThinkingText);
+                return resetConfig;
+            },
+            (resetConfig) => ({ data: resetConfig, message: t('host.cfg.systemReset') }),
+        );
     }
 
     // ─── Browser control ─────────────────────────────────────────────────────

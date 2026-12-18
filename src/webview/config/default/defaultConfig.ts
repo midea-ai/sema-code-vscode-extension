@@ -45,6 +45,16 @@ export const defaultConfig = {
     defaultPermissionLevel: 'Bypass' as PermissionLevel
 };
 
+/** 仅落宿主本地、不推 sema-core 的系统配置键（VSCode / JB / ProcessWrapper 共用） */
+export const LOCAL_SYSTEM_CONFIG_KEYS: ReadonlySet<string> = new Set([
+    'enablePet',
+    'showThinkingText',
+    'defaultPermissionLevel',
+    'enableBrowserControl',
+    'modelOrder',
+    'imageModelOrder',
+]);
+
 /** 把系统配置里存的权限档位规整为合法值；缺失或非法一律回落到 defaultConfig.defaultPermissionLevel */
 export function normalizePermissionLevel(level: unknown): PermissionLevel {
     return level === 'Ask' || level === 'AutoEdit' || level === 'AutoRun' || level === 'Bypass'

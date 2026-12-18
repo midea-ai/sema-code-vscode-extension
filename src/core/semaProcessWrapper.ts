@@ -34,7 +34,7 @@ import {
 
 import { SystemConfigManager } from '../managers/SystemConfigManager';
 import { REVIEWER_AGENT } from '../utils/reviewerAgent';
-import { normalizePermissionLevel } from '../webview/config/default/defaultConfig';
+import { LOCAL_SYSTEM_CONFIG_KEYS, normalizePermissionLevel } from '../webview/config/default/defaultConfig';
 
 /** 进程级事件类型（与 sema-core 的 ProcessEvent 对齐） */
 export type ProcessEventName = 'cron:update' | 'mcp:server:status';
@@ -43,7 +43,6 @@ export type ProcessEventName = 'cron:update' | 'mcp:server:status';
 export const MAX_SESSIONS = 5;
 /** 使用统计的产品标识：传给 core 即启用采集，读取时按它过滤本产品的数据 */
 export const USAGE_PRODUCT = 'sema-code-vscode';
-const LOCAL_SYSTEM_CONFIG_KEYS = new Set(['enablePet', 'showThinkingText', 'defaultPermissionLevel', 'enableBrowserControl', 'modelOrder', 'imageModelOrder']);
 
 function toCoreSystemConfig(config: Record<string, any>): UpdatableCoreConfig {
     const coreConfig = { ...config };

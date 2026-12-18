@@ -1,6 +1,6 @@
 import type { Transport } from '../../chat/jb/transport';
 import { RemoteCore } from '../../chat/jb/remote';
-import { defaultConfig, DEFAULT_CUSTOM_RULES } from '../default/defaultConfig';
+import { defaultConfig, DEFAULT_CUSTOM_RULES, LOCAL_SYSTEM_CONFIG_KEYS } from '../default/defaultConfig';
 import { t, normalizeLang } from '../../common/i18n/core';
 import { detectSources, previewImport, executeImport } from '../import/importer';
 import type { ImportFs, ImportRoots, ImportSource, ImportItem } from '../import/types';
@@ -16,9 +16,6 @@ import type { ImportFs, ImportRoots, ImportSource, ImportItem } from '../import/
  * - Skill Hub 目录扫描 / 安装落盘 → Kotlin（t.callEditor('skillCatalog'...)），确认与 core 刷新在此编排。
  * - Claw / 后台任务面板 → 后置，优雅降级避免 UI 卡住。
  */
-
-// 仅落宿主本地、不推 sema-core 的系统配置键（对齐 semaProcessWrapper.LOCAL_SYSTEM_CONFIG_KEYS）
-const LOCAL_SYSTEM_CONFIG_KEYS = ['enablePet', 'showThinkingText', 'defaultPermissionLevel', 'enableBrowserControl'];
 
 // 浏览器控制：用户级 chrome-use skill + 用户级 chrome MCP（对齐 VSCode BrowserControlManager 的常量）
 const BROWSER_SKILL_NAME = 'chrome-use';
@@ -198,7 +195,7 @@ export class ConfigController {
                 try {
                     await this.ensureInit();
                     await this.t.callEditor('systemConfig', { op: 'saveByKey', key: m.key, value: m.value });
-                    if (!LOCAL_SYSTEM_CONFIG_KEYS.includes(m.key)) await this.core.updateCoreConfByKey(m.key, m.value);
+                    if (!LOCAL_SYSTEM_CONFIG_KEYS.has(m.key)) await this.core.updateCoreConfByKey(m.key, m.value);
                     this.postToApp({ command: 'saveSystemConfigByKeyResult', success: true, key: m.key, value: m.value, message: t('host.cfg.configSaved') });
                 } catch (e: any) {
                     this.postToApp({ command: 'saveSystemConfigByKeyResult', success: false, key: m.key, value: m.value, message: e?.message || t('host.cfg.saveFailed') });
@@ -210,12 +207,16 @@ export class ConfigController {
                     await this.ensureInit();
                     // 重置不改界面语言（对齐 VSCode configWebview.resetSystemConfig）：
                     // lang 保留当前持久化值，customRules 取当前语言对应的默认规则，其余字段回默认。
-                    // enableBrowserControl 只允许由 setBrowserControl 在动作成功后写入，重置时保留当前值，避免键与实际 skill/MCP 状态脱节
+                    // enableBrowserControl 关联实际 skill/MCP 状态，enablePet 属于独立宿主附加功能，
+                    // modelOrder / imageModelOrder 是模型列表拖拽偏好，重置时均保留当前值
                     const current = await this.t.callEditor('systemConfig', { op: 'get' });
                     const lang = normalizeLang(current?.config?.lang);
                     const resetConfig = {
                         ...defaultConfig, lang, customRules: DEFAULT_CUSTOM_RULES[lang],
-                        enableBrowserControl: !!current?.config?.enableBrowserControl
+                        enablePet: !!current?.config?.enablePet,
+                        enableBrowserControl: !!current?.config?.enableBrowserControl,
+                        modelOrder: current?.config?.modelOrder,
+                        imageModelOrder: current?.config?.imageModelOrder,
                     };
                     await this.t.callEditor('systemConfig', { op: 'save', config: resetConfig });
                     await this.core.updateCoreConfig(this.toCoreSystemConfig(resetConfig));

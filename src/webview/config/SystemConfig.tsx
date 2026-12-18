@@ -248,11 +248,22 @@ const SystemConfig: React.FC<SystemConfigProps> = ({ vscode }) => {
                 case 'resetSystemConfigResult':
                     if (msg.success) {
                         // 重置不改界面语言：优先使用宿主实际写入的配置回填；
-                        // 兜底按同样规则本地构造（保留当前 lang，customRules 取当前语言默认值）
-                        const lang = normalizeLang(msg.data?.lang ?? getLang());
-                        const resetConfig: SystemConfigData = msg.data ?? { ...defaultConfig, lang, customRules: DEFAULT_CUSTOM_RULES[lang] };
-                        setConfig(resetConfig);
-                        setSavedConfig(resetConfig);
+                        // 兜底按同样规则本地构造（保留当前 lang / enablePet / enableBrowserControl，customRules 取当前语言默认值）
+                        if (msg.data) {
+                            setConfig(msg.data);
+                            setSavedConfig(msg.data);
+                        } else {
+                            const lang = normalizeLang(getLang());
+                            const buildFallback = (prev: SystemConfigData): SystemConfigData => ({
+                                ...defaultConfig,
+                                lang,
+                                customRules: DEFAULT_CUSTOM_RULES[lang],
+                                enablePet: !!prev.enablePet,
+                                enableBrowserControl: !!prev.enableBrowserControl,
+                            });
+                            setConfig(buildFallback);
+                            setSavedConfig(buildFallback);
+                        }
                         pendingPromptKeysRef.current.clear();
                         setPromptSaving(false);
                         setPromptSavedVisible(false);
