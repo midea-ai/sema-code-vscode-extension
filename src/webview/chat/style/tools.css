@@ -60,6 +60,12 @@
     align-items: flex-start;
 }
 
+/* 图标位撑满首行行盒（#output-container 行高 1.6 × 12px），14px 图标在行盒内居中，
+   换行时与首行文字对齐，和单行行的 align-items: center 视觉一致 */
+.tool-row-title--wrap .tool-row-icon {
+    height: 1.6em;
+}
+
 .tool-row-icon {
     display: inline-flex;
     align-items: center;
