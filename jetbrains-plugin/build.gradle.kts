@@ -102,8 +102,31 @@ val genSkillIndex by tasks.registering {
     }
 }
 
+// 从主工程同步 Design 市场资源（resources/designs）到 resources/assets/designs，与 VSCode 同源。
+// jar 内资源无法列目录，另生成 assets/designs-index.json（全部文件相对路径），供 DesignCatalogManager 扫描。
+val designsSrcDir = layout.projectDirectory.dir("../resources/designs")
+val syncDesignAssets by tasks.registering(Copy::class) {
+    from(designsSrcDir)
+    into(layout.buildDirectory.dir("resources/main/assets/designs"))
+}
+val genDesignIndex by tasks.registering {
+    val srcDir = designsSrcDir.asFile
+    val indexFile = layout.buildDirectory.file("resources/main/assets/designs-index.json")
+    inputs.dir(designsSrcDir)
+    outputs.file(indexFile)
+    doLast {
+        val files = srcDir.walkTopDown()
+            .filter { it.isFile && it.name != ".DS_Store" && !it.name.startsWith("._") }
+            .map { it.relativeTo(srcDir).invariantSeparatorsPath }
+            .sorted()
+            .toList()
+        indexFile.get().asFile.apply { parentFile.mkdirs() }
+            .writeText(files.joinToString(",", "[", "]") { "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" })
+    }
+}
+
 tasks.named("processResources") {
-    dependsOn(syncWeb, syncChromeAssets, syncSkillAssets, genSkillIndex)
+    dependsOn(syncWeb, syncChromeAssets, syncSkillAssets, genSkillIndex, syncDesignAssets, genDesignIndex)
 }
 
 // 打包产物直接落在 jetbrains-plugin/ 根下，省得进 build/distributions 深目录

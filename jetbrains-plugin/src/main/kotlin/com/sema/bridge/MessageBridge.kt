@@ -8,6 +8,7 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.sema.config.BuiltinResourcesSync
+import com.sema.config.DesignCatalogManager
 import com.sema.config.SemaBundle
 import com.sema.config.SemaConfigVirtualFile
 import com.sema.config.SessionHistoryManager
@@ -78,6 +79,7 @@ class MessageBridge(
                     "browserControl" -> handleBrowserControl(obj)
                     "fileOps" -> handleFileOps(obj)
                     "skillCatalog" -> handleSkillCatalog(obj)
+                    "designCatalog" -> handleDesignCatalog(obj)
                     "history" -> handleHistory(obj)
                     "confirm" -> handleConfirm(obj)
                     // 跨面板深链（页面各持独立连接，pushToWeb 只能推自己面板，必须经总线）：
@@ -277,6 +279,38 @@ class MessageBridge(
                     }
                     "uninstall" -> mapOf("skillName" to catalog.uninstall(payload.str("id"), root))
                     else -> throw IllegalStateException("未知 skillCatalog op: $op")
+                }
+                replyEditor(reqId, data)
+            } catch (e: Exception) {
+                replyEditorError(reqId, e.message ?: e.toString())
+            }
+        }
+    }
+
+    /**
+     * Design 市场（channel=editor, type=designCatalog）：目录扫描与安装 / 卸载下沉到 DesignCatalogManager，
+     * 确认弹窗与 core 刷新由 config-controller 编排（对齐 VSCode configWebview 的 installDesignCatalogItem）。
+     * 安装要联网下载，放池线程执行。
+     */
+    private fun handleDesignCatalog(obj: JsonObject) {
+        val reqId = obj.str("reqId")
+        val payload = runCatching { gson.fromJson(obj.str("payload"), JsonObject::class.java) }.getOrNull() ?: JsonObject()
+        val catalog = DesignCatalogManager.instance()
+        ApplicationManager.getApplication().executeOnPooledThread {
+            try {
+                val data: Any = when (val op = payload.str("op")) {
+                    "list" -> mapOf("catalog" to catalog.listCatalog())
+                    "install" -> {
+                        val r = catalog.install(payload.str("id"), payload.get("overwrite")?.asBoolean == true)
+                        if (r["needConfirm"] != true) refreshVfs(catalog.designsRootDir())
+                        r
+                    }
+                    "uninstall" -> {
+                        val kind = catalog.uninstall(payload.str("id"))
+                        refreshVfs(catalog.designsRootDir())
+                        mapOf("kind" to kind)
+                    }
+                    else -> throw IllegalStateException("未知 designCatalog op: $op")
                 }
                 replyEditor(reqId, data)
             } catch (e: Exception) {

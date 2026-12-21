@@ -455,9 +455,17 @@ export class ConfigController {
             case 'refreshDesignSystems':
                 await this.respond('refreshDesignSystemsResult', () => this.core.getDesignSystemsInfo(true), (data) => ({ data }));
                 break;
-            // DesignHub 市场（后置：JB 侧暂隐藏入口，需 Kotlin 侧同步支持后接入）
-            case 'loadDesignCatalog': case 'installDesignCatalogItem': case 'uninstallDesignCatalogItem':
+            // DesignHub 市场（扫描 / 落盘走 Kotlin 的 DesignCatalogManager，确认与 core 刷新在此编排，对齐 VSCode configWebview）
+            case 'loadDesignCatalog':
+                try {
+                    const r = await this.designCatalog({ op: 'list' });
+                    this.postToApp({ command: 'loadDesignCatalogResult', success: true, data: r?.catalog ?? [] });
+                } catch (e: any) {
+                    this.postToApp({ command: 'loadDesignCatalogResult', success: false, data: [], message: e?.message || t('host.cfg.failed') });
+                }
                 break;
+            case 'installDesignCatalogItem': await this.installDesignCatalogItem(m.id); break;
+            case 'uninstallDesignCatalogItem': await this.uninstallDesignCatalogItem(m.id); break;
 
             // ─── 编辑器操作（复用聊天已通的 channel）────────────────────
             case 'openFile': this.t.editor('openFile', { filePath: m.filePath, line: m.line, endLine: m.endLine }); break;
@@ -626,6 +634,60 @@ export class ConfigController {
         } catch (e: any) {
             const message = t('host.cfg.opFailed', { op: t('host.cfg.op.uninstallSkill'), error: e?.message || t('common.unknownError') });
             this.postToApp({ command: 'uninstallCatalogSkillResult', success: false, id, message });
+        }
+    }
+
+    // ─── Design 市场（editor channel，type=designCatalog）────────────────────────
+
+    private designCatalog(payload: Record<string, any>): Promise<any> { return this.t.callEditor('designCatalog', payload); }
+
+    private async designCatalogName(id: string): Promise<string> {
+        const r = await this.designCatalog({ op: 'list' });
+        return (r?.catalog ?? []).find((x: any) => x?.id === id)?.name || id;
+    }
+
+    /** 安装设计市场仓库包：本包已装先确认覆盖，成功后刷新对应 core 列表与市场卡片（对齐 VSCode configWebview.installDesignCatalogItem） */
+    private async installDesignCatalogItem(id: string): Promise<void> {
+        try {
+            await this.ensureInit();
+            let r = await this.designCatalog({ op: 'install', id, overwrite: false });
+            if (r?.needConfirm) {
+                if (!await this.confirm(t('host.cfg.confirmOverwriteDesign', { name: await this.designCatalogName(id) }), t('host.cfg.overwrite'))) {
+                    this.postToApp({ command: 'installDesignCatalogItemResult', success: true, id, cancelled: true });
+                    return;
+                }
+                r = await this.designCatalog({ op: 'install', id, overwrite: true });
+            }
+            // 主包与自动安装的依赖包可能分属 system/skill，两类列表都要刷新
+            const kinds: string[] = Array.isArray(r?.installedKinds) ? r.installedKinds : (r?.kind ? [r.kind] : []);
+            const updated: Record<string, any> = {};
+            if (kinds.includes('system')) updated.systems = await this.core.getDesignSystemsInfo(true);
+            if (kinds.includes('skill')) updated.skills = await this.core.getDesignSkillsInfo(true);
+            const catalog = (await this.designCatalog({ op: 'list' }))?.catalog ?? [];
+            this.postToApp({ command: 'installDesignCatalogItemResult', success: true, id, ...updated, catalog });
+        } catch (e: any) {
+            const message = t('host.cfg.opFailed', { op: t('host.cfg.op.installDesign'), error: e?.message || t('common.unknownError') });
+            this.postToApp({ command: 'installDesignCatalogItemResult', success: false, id, message });
+        }
+    }
+
+    private async uninstallDesignCatalogItem(id: string): Promise<void> {
+        try {
+            await this.ensureInit();
+            if (!await this.confirm(t('host.cfg.confirmUninstallDesign', { name: await this.designCatalogName(id) }), t('config.skill.uninstall'))) {
+                this.postToApp({ command: 'uninstallDesignCatalogItemResult', success: true, id, cancelled: true });
+                return;
+            }
+            const r = await this.designCatalog({ op: 'uninstall', id });
+            const kind = r?.kind;
+            const updated: Record<string, any> = {};
+            if (kind === 'system') updated.systems = await this.core.getDesignSystemsInfo(true);
+            else if (kind === 'skill') updated.skills = await this.core.getDesignSkillsInfo(true);
+            const catalog = (await this.designCatalog({ op: 'list' }))?.catalog ?? [];
+            this.postToApp({ command: 'uninstallDesignCatalogItemResult', success: true, id, ...updated, catalog });
+        } catch (e: any) {
+            const message = t('host.cfg.opFailed', { op: t('host.cfg.op.uninstallDesign'), error: e?.message || t('common.unknownError') });
+            this.postToApp({ command: 'uninstallDesignCatalogItemResult', success: false, id, message });
         }
     }
 
