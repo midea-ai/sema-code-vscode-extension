@@ -74,6 +74,7 @@ interface ReadSummaryFile {
     display: string;
     filePath: string;
     line: number;
+    endLine?: number;
     title: string;
 }
 
@@ -103,22 +104,21 @@ const getReadFileInfo = (message: Message): ReadSummaryFile | null => {
     }
 
     let filePath = title;
-    let offset: number | null = null;
+    let startLine: number | null = null;
+    let endLine: number | undefined;
     let lineRange = '';
 
     const rangeMatch = title.match(/^(.+):(\d+)-(\d+)$/);
     if (rangeMatch) {
         filePath = rangeMatch[1];
-        const startLine = parseInt(rangeMatch[2], 10);
-        const endLine = parseInt(rangeMatch[3], 10);
-        offset = startLine;
+        startLine = parseInt(rangeMatch[2], 10);
+        endLine = parseInt(rangeMatch[3], 10);
         lineRange = `:${startLine}-${endLine}`;
     } else {
         const lineMatch = title.match(/^(.+):(\d+)$/);
         if (lineMatch) {
             filePath = lineMatch[1];
-            const startLine = parseInt(lineMatch[2], 10);
-            offset = startLine;
+            startLine = parseInt(lineMatch[2], 10);
             lineRange = `:${startLine}`;
         }
     }
@@ -127,7 +127,8 @@ const getReadFileInfo = (message: Message): ReadSummaryFile | null => {
     return {
         display: `${displayFileName}${lineRange}`,
         filePath,
-        line: offset !== null ? offset + 1 : 1,
+        line: startLine ?? 1,
+        endLine,
         title: displayPath(filePath) + lineRange,
     };
 };
@@ -640,7 +641,7 @@ const PubItemBlock: React.FC<{ message: Message; meta: { icon: React.ReactNode; 
 
 const ReadSummaryRow: React.FC<{
     item: ReadSummaryItem;
-    onFileOpen: (filePath: string, line: number) => void;
+    onFileOpen: (filePath: string, line: number, endLine?: number) => void;
 }> = ({ item, onFileOpen }) => {
     const t = useT();
     return (
@@ -656,7 +657,7 @@ const ReadSummaryRow: React.FC<{
                                 {index > 0 && <span className="grouped-tool-muted-text">,&#160;</span>}
                                 <button
                                     className="grouped-tool-muted-text grouped-read-file"
-                                    onClick={() => onFileOpen(file.filePath, file.line)}
+                                    onClick={() => onFileOpen(file.filePath, file.line, file.endLine)}
                                     title={file.title}
                                 >
                                     {file.display}
@@ -837,7 +838,7 @@ export const PermissionPanelRow: React.FC<{ message: Message; vscode?: any }> = 
 
 const renderExpandedItem = (
     item: ExpandedItem,
-    onFileOpen: (filePath: string, line: number) => void,
+    onFileOpen: (filePath: string, line: number, endLine?: number) => void,
     vscode: any,
     t: Translate,
 ): React.ReactNode => {
@@ -931,7 +932,7 @@ const GroupedToolBlock: React.FC<GroupedToolBlockProps> = ({ messages, vscode })
         return getExpandedItems(messages);
     }, [messages, isExpanded]);
 
-    const handleFileOpen = useCallback((filePath: string, line: number) => {
+    const handleFileOpen = useCallback((filePath: string, line: number, endLine?: number) => {
         if (hasTextSelection()) {
             return;
         }
@@ -939,6 +940,7 @@ const GroupedToolBlock: React.FC<GroupedToolBlockProps> = ({ messages, vscode })
             type: 'openFile',
             filePath,
             line,
+            endLine,
         });
     }, [vscode]);
 

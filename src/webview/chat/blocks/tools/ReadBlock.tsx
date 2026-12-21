@@ -18,30 +18,28 @@ const ReadBlock: React.FC<ReadBlockProps> = React.memo(({ content, vscode }) => 
 
     const getFileInfo = () => {
         let extractedFileName = title;
-        let offset: number | null = null;
-        let limit: number | null = null;
+        let startLine: number | null = null;
+        let endLine: number | null = null;
 
-        // 匹配 "文件路径:起始行-结束行" 格式
+        // 匹配 "文件路径:起始行-结束行" 格式（行号均为 1-based）
         const rangeMatch = title.match(/^(.+):(\d+)-(\d+)$/);
         if (rangeMatch) {
             extractedFileName = rangeMatch[1];
-            const startLine = parseInt(rangeMatch[2]);
-            const endLine = parseInt(rangeMatch[3]);
-            offset = startLine;
-            limit = endLine - startLine;
+            startLine = parseInt(rangeMatch[2]);
+            endLine = parseInt(rangeMatch[3]);
         } else {
             // 匹配 "文件路径:行号" 格式
             const lineMatch = title.match(/^(.+):(\d+)$/);
             if (lineMatch) {
                 extractedFileName = lineMatch[1];
-                offset = parseInt(lineMatch[2]);
+                startLine = parseInt(lineMatch[2]);
             }
         }
 
-        return { fileName: extractedFileName, offset, limit };
+        return { fileName: extractedFileName, startLine, endLine };
     };
 
-    const { fileName: finalFileName, offset, limit } = getFileInfo();
+    const { fileName: finalFileName, startLine, endLine } = getFileInfo();
 
     if (!finalFileName) {
         return null;
@@ -54,21 +52,20 @@ const ReadBlock: React.FC<ReadBlockProps> = React.memo(({ content, vscode }) => 
             return;
         }
         if (finalFileName) {
-            const lineNumber = offset !== null ? offset + 1 : 1;
             vscode.postMessage({
                 type: 'openFile',
-                filePath: finalFileName, 
-                line: lineNumber
+                filePath: finalFileName,
+                line: startLine ?? 1,
+                endLine: endLine ?? undefined
             });
         }
     };
-    
+
     const getLineRange = () => {
-        if (offset !== null && limit !== null) {
-            const endLine = offset + limit;
-            return `:${offset}-${endLine}`;
-        } else if (offset !== null) {
-            return `:${offset}`;
+        if (startLine !== null && endLine !== null) {
+            return `:${startLine}-${endLine}`;
+        } else if (startLine !== null) {
+            return `:${startLine}`;
         }
         return '';
     };
