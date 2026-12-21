@@ -1087,3 +1087,34 @@
         padding: 14px;
     }
 }
+
+/* ===== JB 专属覆盖（body.sema-jb） ===== */
+/* JB 的 JCEF Chromium 不支持 color-mix 嵌套，且三张角色卡片边框统一为固定语义色，日夜一致 */
+.sema-jb .mm-root {
+    --mm-rim: #e4e4e7;
+    --mm-line: #ececef;
+}
+
+.sema-jb .mm-role.mm-role-main {
+    border-color: #e8dcc3;
+}
+
+.sema-jb .mm-role.mm-role-quick {
+    border-color: #d5cce8;
+}
+
+.sema-jb .mm-role.mm-role-image {
+    border-color: #bfddd5;
+}
+
+.sema-jb .mm-role-select button[type="button"].icon-select {
+    border-color: var(--mm-rim);
+}
+
+.sema-jb .mm-role-select button[type="button"].icon-select:hover {
+    border-color: var(--mm-hue);
+}
+
+.sema-jb .mm-menu {
+    border-color: var(--mm-rim);
+}
