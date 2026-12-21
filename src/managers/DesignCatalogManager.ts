@@ -31,6 +31,10 @@ export interface CatalogDesignItem {
     repoUrl: string;
     installed: boolean;
     installedCount: number;
+    /** 自动一并安装的依赖包名称（来自资源 JSON 的 requires） */
+    requires?: string[];
+    /** 自动一并安装的依赖包 id，供前端同步展示安装中状态 */
+    requiresIds?: string[];
 }
 
 interface PackCard {
@@ -50,6 +54,7 @@ interface DesignPack {
     id: string;
     kind: DesignResourceKind;
     card: PackCard;
+    requires: string[];
     source: RemoteSource;
 }
 
@@ -245,14 +250,35 @@ export class DesignCatalogManager {
             const kind: DesignResourceKind | null = conf?.kind === 'system' || conf?.kind === 'skill' ? conf.kind : null;
             const source = parseRemoteSource(conf?.source);
             if (!kind || !source) continue;
+            const requires = Array.isArray(conf?.requires) ? conf.requires.filter((x: any) => typeof x === 'string') : [];
             out.push({
                 id: e.name.replace(/\.json$/, ''),
                 kind,
                 card: conf.card || {},
+                requires,
                 source,
             });
         }
+        // requires 仅保留指向已声明资源包且非自身的 id，避免无效依赖
+        const ids = new Set(out.map(p => p.id));
+        for (const p of out) p.requires = p.requires.filter(id => id !== p.id && ids.has(id));
         return out.sort((a, b) => ((a.card.order ?? Infinity) - (b.card.order ?? Infinity)) || a.id.localeCompare(b.id));
+    }
+
+    /** 收集 pack 的依赖包 id（传递闭包，已去重且不含自身） */
+    private resolveRequires(pack: DesignPack, packs: DesignPack[]): string[] {
+        const byId = new Map(packs.map(p => [p.id, p]));
+        const seen = new Set<string>();
+        const queue = [...pack.requires];
+        while (queue.length > 0) {
+            const id = queue.shift()!;
+            if (id === pack.id || seen.has(id)) continue;
+            const dep = byId.get(id);
+            if (!dep) continue;
+            seen.add(id);
+            queue.push(...dep.requires);
+        }
+        return [...seen];
     }
 
     private find(id: string): DesignPack {
@@ -263,7 +289,9 @@ export class DesignCatalogManager {
 
     listCatalog(): CatalogDesignItem[] {
         const state = this.readState();
-        return this.scan().map(pack => {
+        const packs = this.scan();
+        const nameOf = new Map(packs.map(p => [p.id, p.card.name || p.id]));
+        return packs.map(pack => {
             const existing = this.existingItemsOf(pack, state);
             return {
                 id: pack.id,
@@ -276,6 +304,8 @@ export class DesignCatalogManager {
                 repoUrl: `https://github.com/${pack.source.repo}/tree/${encodePathSegments(pack.source.ref)}/${encodePathSegments(pack.source.path)}`,
                 installed: existing.length > 0,
                 installedCount: existing.length,
+                requires: pack.requires.map(id => nameOf.get(id) || id),
+                requiresIds: pack.requires,
             };
         });
     }
@@ -348,9 +378,8 @@ export class DesignCatalogManager {
         return [...selected.keys()].sort((a, b) => a.localeCompare(b));
     }
 
-    /** 安装整个仓库包；若本包已安装且未确认覆盖则返回 needConfirm。跨包/用户自建同名目录默认跳过不覆盖。 */
-    async install(id: string, overwrite: boolean): Promise<{ kind: DesignResourceKind; installedCount: number } | { needConfirm: true }> {
-        const pack = this.find(id);
+    /** 安装单个仓库包；若本包已安装且未确认覆盖则返回 needConfirm。跨包/用户自建同名目录默认跳过不覆盖。 */
+    private async installPack(pack: DesignPack, overwrite: boolean): Promise<{ installedCount: number } | { needConfirm: true }> {
         const initialState = this.readState();
         if (this.existingItemsOf(pack, initialState).length > 0 && !overwrite) return { needConfirm: true };
 
@@ -407,10 +436,33 @@ export class DesignCatalogManager {
                 installedAt: Date.now(),
             };
             this.writeState(latestState);
-            return { kind: pack.kind, installedCount: nextOwned.length };
+            return { installedCount: nextOwned.length };
         } finally {
             fs.rmSync(tmpDir, { recursive: true, force: true });
         }
+    }
+
+    /**
+     * 安装仓库包；若本包已安装且未确认覆盖则返回 needConfirm。
+     * 安装成功后自动安装 requires 声明的依赖包：已安装则跳过，目标目录被占用时跳过不覆盖。
+     */
+    async install(id: string, overwrite: boolean): Promise<{ kind: DesignResourceKind; installedCount: number; installedKinds: DesignResourceKind[] } | { needConfirm: true }> {
+        const packs = this.scan();
+        const pack = packs.find(x => x.id === id);
+        if (!pack) throw new Error(`Design pack not found: ${id}`);
+
+        const main = await this.installPack(pack, overwrite);
+        if ('needConfirm' in main) return main;
+
+        const installedKinds: DesignResourceKind[] = [pack.kind];
+        for (const depId of this.resolveRequires(pack, packs)) {
+            const dep = packs.find(x => x.id === depId);
+            if (!dep) continue;
+            if (this.existingItemsOf(dep, this.readState()).length > 0) continue;
+            const r = await this.installPack(dep, false);
+            if (!('needConfirm' in r) && !installedKinds.includes(dep.kind)) installedKinds.push(dep.kind);
+        }
+        return { kind: pack.kind, installedCount: main.installedCount, installedKinds };
     }
 
     /** 卸载：仅删除本包记录拥有的子目录，不影响其他仓库或用户自建目录 */

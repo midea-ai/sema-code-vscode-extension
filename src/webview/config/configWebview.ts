@@ -1340,12 +1340,11 @@ export class ConfigWebviewProvider {
                     if (!await this.confirm(t('host.cfg.confirmOverwriteDesign', { name }), t('host.cfg.overwrite'))) return { cancelled: true };
                     r = await catalog.install(id, true);
                 }
-                const kind = 'kind' in r ? r.kind : undefined;
-                const updated = kind === 'system'
-                    ? { systems: await this.coreManager.getDesignSystemsInfo(true) }
-                    : kind === 'skill'
-                        ? { skills: await this.coreManager.getDesignSkillsInfo(true) }
-                        : {};
+                // 主包与自动安装的依赖包可能分属 system/skill，两类列表都要刷新
+                const kinds = new Set<string>('installedKinds' in r ? r.installedKinds : []);
+                const updated: Record<string, any> = {};
+                if (kinds.has('system')) updated.systems = await this.coreManager.getDesignSystemsInfo(true);
+                if (kinds.has('skill')) updated.skills = await this.coreManager.getDesignSkillsInfo(true);
                 return { ...updated, catalog: catalog.listCatalog() };
             },
             (r) => ({ id, ...r }),

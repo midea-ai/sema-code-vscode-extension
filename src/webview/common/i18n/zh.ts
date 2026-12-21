@@ -593,6 +593,7 @@ export const zh = {
     'config.design.tab.systems': '设计系统',
     'config.design.tab.skills': '设计技能',
     'config.design.install': '安装',
+    'config.design.installWith': '同时安装：{names}',
     'config.design.marketEmpty': '暂无可用设计资源',
     'config.design.loadFailed': '加载失败：{error}',
     'config.design.retry': '重试',

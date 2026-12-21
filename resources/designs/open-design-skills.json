@@ -6,6 +6,7 @@
     "order": 10
   },
   "kind": "skill",
+  "requires": ["open-design-systems"],
   "source": {
     "repo": "nexu-io/open-design",
     "ref": "b7b1fc18b5e15c70f8fc50b183a04c4325bcea8b",

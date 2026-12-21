@@ -592,6 +592,7 @@ export const en: Record<keyof typeof zh, string> = {
     'config.design.tab.systems': 'Design Systems',
     'config.design.tab.skills': 'Design Skills',
     'config.design.install': 'Install',
+    'config.design.installWith': 'Also installs: {names}',
     'config.design.marketEmpty': 'No design resources available',
     'config.design.loadFailed': 'Failed to load: {error}',
     'config.design.retry': 'Retry',

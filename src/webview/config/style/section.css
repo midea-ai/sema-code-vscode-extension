@@ -610,6 +610,14 @@
     word-break: break-word;
 }
 
+.skill-market-requires {
+    font-size: 11px;
+    color: var(--vscode-descriptionForeground);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .skill-market-foot {
     display: flex;
     align-items: center;

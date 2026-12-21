@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { VscodeApi } from './types';
 import { getColorByName } from './utils/iconUtils';
 import { RefreshIcon, ExpandArrowIcon, OpenIcon, TrashIcon, GitHubIcon } from './utils/svgIcons';
@@ -14,9 +14,6 @@ interface DesignConfigProps {
 type DesignTabType = 'skills' | 'systems' | 'hub';
 
 const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
-    // JB 插件尚未实现 DesignHub 市场后端（需 Kotlin 侧扫描与落盘），暂隐藏其标签页；
-    // 必须在组件内读取：模块顶层求值早于 jb-index 设置该标记，会恒为 false。
-    const IS_JB = !!(window as any).__SEMA_JB__;
     const t = useT();
     const [activeTab, setActiveTab] = useState<DesignTabType>('systems');
 
@@ -41,6 +38,11 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
     const [catalogError, setCatalogError] = useState<string | null>(null);
     const [catalogLoading, setCatalogLoading] = useState(false);
     const [busyKeys, setBusyKeys] = useState<Set<string>>(new Set());
+    // 消息回调闭包捕获的是旧 catalog，用 ref 取最新依赖关系
+    const catalogRef = useRef<CatalogDesignItem[]>([]);
+    useEffect(() => {
+        catalogRef.current = catalog || [];
+    }, [catalog]);
 
     const loadCatalog = () => {
         setCatalogLoading(true);
@@ -65,6 +67,11 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
             const next = new Set(prev);
             if (id) {
                 next.delete(`${id}:${op}`);
+                // 安装主包会连带安装依赖包，一并清除其安装中状态
+                if (op === 'install') {
+                    const item = catalogRef.current.find(x => x.id === id);
+                    for (const depId of item?.requiresIds || []) next.delete(`${depId}:install`);
+                }
             } else {
                 // 兜底：回包未带 id 时清除该操作的全部加载态，避免卡片永久转圈
                 const suffix = `:${op}`;
@@ -122,7 +129,7 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
         window.addEventListener('message', handleMessage);
         vscode.postMessage({ command: 'loadDesignSkills' });
         vscode.postMessage({ command: 'loadDesignSystems' });
-        if (!IS_JB) loadCatalog();
+        loadCatalog();
 
         return () => {
             window.removeEventListener('message', handleMessage);
@@ -142,7 +149,16 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
     };
 
     const handleInstallCatalog = (item: CatalogDesignItem) => {
-        setBusyKeys(prev => new Set(prev).add(`${item.id}:install`));
+        setBusyKeys(prev => {
+            const next = new Set(prev);
+            next.add(`${item.id}:install`);
+            // 安装主包会连带安装未装的依赖包，依赖卡片同步展示安装中，避免重复点击
+            for (const depId of item.requiresIds || []) {
+                const dep = catalogRef.current.find(x => x.id === depId);
+                if (dep && !dep.installed) next.add(`${depId}:install`);
+            }
+            return next;
+        });
         vscode.postMessage({ command: 'installDesignCatalogItem', id: item.id });
     };
 
@@ -507,6 +523,11 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
                     moreLabel={t('common.more')}
                     collapseLabel={t('common.collapse')}
                 />
+                {item.requires && item.requires.length > 0 && (
+                    <div className="skill-market-requires">
+                        {t('config.design.installWith', { names: item.requires.join(', ') })}
+                    </div>
+                )}
                 <div className="skill-market-foot">
                     {item.repoUrl && (
                         <a
@@ -602,14 +623,12 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
                         <span className="section-tab-count">{skills.length}</span>
                     )}
                 </div>
-                {!IS_JB && (
-                    <div
-                        className={`tab-item ${activeTab === 'hub' ? 'active' : ''}`}
-                        onClick={() => setActiveTab('hub')}
-                    >
-                        DesignHub
-                    </div>
-                )}
+                <div
+                    className={`tab-item ${activeTab === 'hub' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('hub')}
+                >
+                    DesignHub
+                </div>
                 <div className="section-tab-actions">
                     <button
                         className={`section-icon-btn ${isRefreshing ? 'btn-loading' : ''}`}
