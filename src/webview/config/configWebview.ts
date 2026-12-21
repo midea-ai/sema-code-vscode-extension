@@ -40,6 +40,8 @@ export class ConfigWebviewProvider {
     private taskWatcherMap: Map<string, () => void> = new Map();
     private pendingPage?: string;
     private pendingTaskId?: string;
+    /** webview 首次发消息后置 true：此前 postMessage 会丢失，待跳转页需等它就绪后再发 */
+    private webviewReady = false;
     private onSystemConfigChanged?: (key: string, value: any) => void;
     private onModelOrderChanged?: () => void;
 
@@ -77,10 +79,16 @@ export class ConfigWebviewProvider {
         this.designCatalog ??= new DesignCatalogManager(resourcesDir);
         if (this.panel) {
             this.panel.reveal(vscode.ViewColumn.One);
-            this.navigateTo(page || 'models', taskId);
+            // webview 尚未就绪时跳转消息会丢，留给它首次请求 loadConfig 时补发
+            if (this.webviewReady) {
+                this.navigateTo(page || 'models', taskId);
+                this.pendingPage = undefined;
+                this.pendingTaskId = undefined;
+            }
             return;
         }
 
+        this.webviewReady = false;
         this.panel = vscode.window.createWebviewPanel(
             'semaConfig', t('host.cfg.panelTitle'), vscode.ViewColumn.One,
             { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [vscode.Uri.joinPath(extensionUri, 'dist')] }
@@ -101,6 +109,7 @@ export class ConfigWebviewProvider {
         this.coreManager.getSemaCore().on('cron:update', this.cronUpdateHandler);
 
         this.panel.webview.onDidReceiveMessage(async (msg) => {
+            this.webviewReady = true;
             const m = msg;
             const handlers: Record<string, () => Promise<void>> = {
                 saveConfig:                 () => this.saveConfig(m.data),
@@ -220,6 +229,7 @@ export class ConfigWebviewProvider {
             }
             this.taskWatcherMap.clear();
             this.panel = undefined;
+            this.webviewReady = false;
         });
         this.loadConfig();
     }
@@ -419,7 +429,7 @@ export class ConfigWebviewProvider {
         } catch {
             this.postMessage({ command: 'loadConfig', data: null, showAddPage: true });
         }
-        if (this.pendingPage) {
+        if (this.pendingPage && this.webviewReady) {
             this.navigateTo(this.pendingPage, this.pendingTaskId);
             this.pendingPage = undefined;
             this.pendingTaskId = undefined;
