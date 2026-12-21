@@ -588,6 +588,7 @@ export const zh = {
 
     // ── 配置页：设计 ──
     'config.design.openSkillMd': '打开 SKILL.md',
+    'config.design.demo': '生成 Demo',
     'config.design.noSkills': '暂无设计技能',
     'config.design.noSystems': '暂无设计系统',
     'config.design.tab.systems': '设计系统',
@@ -969,6 +970,11 @@ export const zh = {
     'host.cfg.op.uninstallDesign': '卸载设计资源',
     'host.cfg.confirmOverwriteDesign': '目标目录已存在「{name}」，重新安装将覆盖现有文件。继续？',
     'host.cfg.confirmUninstallDesign': '卸载「{name}」？将删除用户全局目录中对应的文件。',
+    'host.cfg.op.designDemo': '生成设计 Demo',
+    'host.cfg.designDemoPrompt': '实现 {name} 技能风格的简单 demo',
+    'host.cfg.designDemoConfirm': '继续将删除 .sema/design（旧设计页面不再保留），并生成「{name}」风格的 Demo。',
+    'host.cfg.designDemoConfirmAction': '删除并继续',
+    'host.cfg.designDemoRunning': '有正在运行的 Design 会话，请等待完成或停止后再生成 Demo。',
     'host.cfg.op.createCommand': '创建 Command',
     'host.cfg.commandCreated': 'Command 创建成功',
     'host.cfg.deleteCommandConfirm': '确定要删除 Command "{name}" 吗？',

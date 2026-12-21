@@ -80,6 +80,8 @@ class MessageBridge(
                     "fileOps" -> handleFileOps(obj)
                     "skillCatalog" -> handleSkillCatalog(obj)
                     "designCatalog" -> handleDesignCatalog(obj)
+                    "designDemo" -> handleDesignDemo(obj)
+                    "designState" -> handleDesignState(obj)
                     "history" -> handleHistory(obj)
                     "confirm" -> handleConfirm(obj)
                     // 跨面板深链（页面各持独立连接，pushToWeb 只能推自己面板，必须经总线）：
@@ -338,6 +340,79 @@ class MessageBridge(
             ) == com.intellij.openapi.ui.Messages.YES
             replyEditor(reqId, mapOf("confirmed" to ok))
         }
+    }
+
+    /**
+     * 配置页设计技能卡片「Demo」（channel=editor, type=designDemo）：
+     * 项目 .sema/design 存在时先弹窗确认（旧设计页面不再保留）再删除；随后激活聊天 ToolWindow，
+     * 经总线向聊天页下发 createSession（mode=Design + prompt，由聊天 controller 建会话并自动发送）。
+     */
+    private fun handleDesignDemo(obj: JsonObject) {
+        val reqId = obj.str("reqId")
+        val payload = runCatching { gson.fromJson(obj.str("payload"), JsonObject::class.java) }.getOrNull() ?: JsonObject()
+        val prompt = payload.str("prompt")
+        if (prompt.isEmpty()) {
+            replyEditorError(reqId, "empty prompt")
+            return
+        }
+        val confirmMessage = payload.str("confirmMessage")
+        val confirmLabel = payload.str("confirmLabel").ifEmpty { SemaBundle.message("dialog.ok") }
+        if (bus.runningDesignSession) {
+            val blockedMessage = payload.str("blockedMessage")
+            if (blockedMessage.isNotEmpty()) {
+                ApplicationManager.getApplication().invokeLater {
+                    com.intellij.openapi.ui.Messages.showWarningDialog(project, blockedMessage, "Sema Code")
+                }
+            }
+            replyEditor(reqId, mapOf("blocked" to true))
+            return
+        }
+        val root = project.basePath ?: System.getProperty("user.home")
+        val designDir = java.io.File(root, ".sema/design")
+
+        fun proceed() {
+            ApplicationManager.getApplication().executeOnPooledThread {
+                try {
+                    if (designDir.exists()) {
+                        if (!designDir.deleteRecursively()) throw IllegalStateException("Failed to delete ${designDir.path}")
+                        refreshVfs(designDir)
+                    }
+                    ApplicationManager.getApplication().invokeLater {
+                        com.intellij.openapi.wm.ToolWindowManager.getInstance(project).getToolWindow("Sema Code")?.activate(null)
+                    }
+                    val uiMsg = JsonObject().apply {
+                        addProperty("type", "createSession")
+                        addProperty("mode", "Design")
+                        addProperty("prompt", prompt)
+                    }
+                    val frame = JsonObject().apply {
+                        addProperty("channel", "host")
+                        addProperty("message", uiMsg.toString())
+                    }
+                    bus.pushToChat(frame.toString())
+                    replyEditor(reqId, mapOf("cancelled" to false))
+                } catch (e: Exception) {
+                    replyEditorError(reqId, e.message ?: e.toString())
+                }
+            }
+        }
+
+        if (designDir.exists()) {
+            ApplicationManager.getApplication().invokeLater {
+                val ok = com.intellij.openapi.ui.Messages.showYesNoDialog(
+                    project, confirmMessage, "Sema Code", confirmLabel, SemaBundle.message("dialog.cancel"),
+                    com.intellij.openapi.ui.Messages.getWarningIcon(),
+                ) == com.intellij.openapi.ui.Messages.YES
+                if (ok) proceed() else replyEditor(reqId, mapOf("cancelled" to true))
+            }
+        } else {
+            proceed()
+        }
+    }
+
+    /** 聊天 controller 上报是否有运行中的 Design 会话（即发即忘，无 reqId）。 */
+    private fun handleDesignState(obj: JsonObject) {
+        bus.runningDesignSession = obj.get("running")?.takeIf { !it.isJsonNull }?.asBoolean == true
     }
 
     /**

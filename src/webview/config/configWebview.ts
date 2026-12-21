@@ -44,6 +44,7 @@ export class ConfigWebviewProvider {
     private webviewReady = false;
     private onSystemConfigChanged?: (key: string, value: any) => void;
     private onModelOrderChanged?: () => void;
+    private onDesignDemo?: (skillName: string) => Promise<{ cancelled?: boolean; blocked?: boolean }>;
 
     constructor(coreManager: any, fileOperationManager?: any, clawCoordinator?: ClawCoordinator) {
         this.coreManager = coreManager;
@@ -58,6 +59,11 @@ export class ConfigWebviewProvider {
     /** 模型顺序变化后通知宿主，让聊天页的模型下拉立即跟随 */
     public setOnModelOrderChanged(callback: () => void): void {
         this.onModelOrderChanged = callback;
+    }
+
+    /** 设计技能卡片「Demo」：删除项目 .sema/design（确认后）并新建 Design 会话自动发送指令 */
+    public setOnDesignDemo(callback: (skillName: string) => Promise<{ cancelled?: boolean; blocked?: boolean }>): void {
+        this.onDesignDemo = callback;
     }
 
     /** 聊天页切换语言后，同步已打开的配置页及其原生面板标题；customRules 带当前落盘值，供页面在仍为默认规则时跟着切换。 */
@@ -201,6 +207,7 @@ export class ConfigWebviewProvider {
                 loadDesignCatalog:          () => Promise.resolve(this.loadDesignCatalog()),
                 installDesignCatalogItem:   () => this.installDesignCatalogItem(m.id),
                 uninstallDesignCatalogItem: () => this.uninstallDesignCatalogItem(m.id),
+                designDemo:                 () => this.designDemo(m.skillName),
                 clawLoadStatus:             () => this.clawLoadStatus(),
                 clawEnable:                 () => this.clawEnable(),
                 clawDisable:                () => this.clawDisable(),
@@ -1369,6 +1376,21 @@ export class ConfigWebviewProvider {
             (r) => ({ id, ...r }),
             { id },
         );
+    }
+
+    private async designDemo(skillName: string) {
+        const name = typeof skillName === 'string' ? skillName.trim() : '';
+        if (!name || !this.onDesignDemo) return;
+        try {
+            const result = await this.onDesignDemo(name);
+            this.postMessage({ command: 'designDemoResult', skillName: name, success: true, ...result });
+            if (result.blocked) vscode.window.showWarningMessage(t('host.cfg.designDemoRunning'));
+        } catch (error) {
+            const message = error instanceof Error ? error.message : t('common.unknownError');
+            const text = t('host.cfg.opFailed', { op: t('host.cfg.op.designDemo'), error: message });
+            this.postMessage({ command: 'designDemoResult', skillName: name, success: false, message: text });
+            vscode.window.showErrorMessage(text);
+        }
     }
 
     // ─── Utils ────────────────────────────────────────────────────────────────

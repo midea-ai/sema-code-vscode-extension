@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import type { SemaSession } from 'sema-core';
@@ -169,6 +170,7 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
         void this.clawCoordinator.cleanupStaleFileMcp();
         this.configWebviewProvider = new ConfigWebviewProvider(this.processWrapper, this.fileOperationManager, this.clawCoordinator);
         this.configWebviewProvider.setOnModelOrderChanged(() => void this.pushModelOrder());
+        this.configWebviewProvider.setOnDesignDemo((skillName) => this.startDesignDemo(skillName));
         this.configWebviewProvider.setOnSystemConfigChanged((key, value) => {
             if (key === 'skipFileEditPermission' || key === 'thinking' || key === 'showThinkingText' || key === 'lang') {
                 const cfg = this.processWrapper.getSystemConfig() as Record<string, any>;
@@ -315,32 +317,38 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
     }
 
     /**
-     * 会话数达到上限时，回收一个「打开后没有变化」的会话腾位置。
+     * 会话数达到上限时腾位置：先回收一个「打开后没有变化」的会话；没有则关闭最早打开的
+     * 空闲会话（内容已落盘，之后可从历史面板重新加载）。
      * 返回能否继续创建：未满、或成功回收后为 true；没有可回收的为 false。
      * excludeId 用于排除调用方自己正在用的会话（如分支的源会话）。
      */
     private async ensureSessionSlot(excludeId?: string): Promise<boolean> {
         if (this.sessions.size < MAX_SESSIONS) return true;
-        const candidate = this.findUntouchedSession(excludeId);
+        const candidate = this.findReclaimableSession(excludeId);
         if (!candidate) return false;
         await this.closeSession(candidate);
         return true;
     }
 
     /**
-     * 找一个打开后没有任何变化的会话：内容指纹仍等于打开时、空闲且没有待落盘的保存。
-     * 输入框有草稿、有过任务活动、当前活跃 tab、claw 远程会话都不参与回收；按打开顺序取最早的。
+     * 选一个可回收的会话：优先「打开后没有变化」的（内容指纹仍等于打开时、无任务活动、
+     * 无待落盘的保存）；没有则退回最早打开的空闲会话。
+     * 活跃 tab、claw 远程会话、处理中、输入框有草稿的会话一律不回收。
      */
-    private findUntouchedSession(excludeId?: string): string | null {
+    private findReclaimableSession(excludeId?: string): string | null {
+        let idleFallback: string | null = null;
         for (const [sessionId, wrapper] of this.sessions) {
             if (sessionId === excludeId || sessionId === this.activeSessionId || sessionId === CLAW_SESSION_ID) continue;
+            if (this.draftSessionIds.has(sessionId)) continue;
+            if (wrapper.getCurrentState() !== 'idle') continue;
             const baseline = this.sessionBaselines.get(sessionId);
-            if (baseline === undefined || this.draftSessionIds.has(sessionId)) continue;
-            if (this.touchedSessionIds.has(sessionId)) continue;
-            if (this.saveSessionTimers.has(sessionId) || wrapper.getCurrentState() !== 'idle') continue;
-            if (this.sessionFingerprint(wrapper) === baseline) return sessionId;
+            if (baseline !== undefined && !this.touchedSessionIds.has(sessionId)
+                && !this.saveSessionTimers.has(sessionId) && this.sessionFingerprint(wrapper) === baseline) {
+                return sessionId;
+            }
+            idleFallback ??= sessionId;
         }
-        return null;
+        return idleFallback;
     }
 
     /** 会话当前内容的轻量指纹：消息条数 + 末条消息 id + 标题 */
@@ -518,6 +526,37 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
         // 首次唤出侧边栏时 webview 还在加载，稍等再发，避免消息丢失
         if (!alreadyResolved) await new Promise(resolve => setTimeout(resolve, 600));
         this.chatWebviewProvider.postMessage({ type: 'insertFileMentions', files });
+    }
+
+    /** 设计技能卡片「Demo」：项目 .sema/design 存在时确认删除（旧设计页面不再保留），再新建 Design 会话并自动发送指令 */
+    private async startDesignDemo(skillName: string): Promise<{ cancelled?: boolean; blocked?: boolean }> {
+        const runningDesign = Array.from(this.sessions.values()).some(
+            (w) => w.getAgentMode() === 'Design' && w.getCurrentState() === 'processing'
+        );
+        if (runningDesign) return { blocked: true };
+        const designDir = path.join(this.workingDir, '.sema', 'design');
+        if (fs.existsSync(designDir)) {
+            const confirmLabel = t('host.cfg.designDemoConfirmAction');
+            const confirmed = await vscode.window.showWarningMessage(
+                t('host.cfg.designDemoConfirm', { name: skillName }),
+                { modal: true },
+                confirmLabel,
+            ) === confirmLabel;
+            if (!confirmed) return { cancelled: true };
+            fs.rmSync(designDir, { recursive: true, force: true });
+        }
+        try {
+            await vscode.commands.executeCommand('sema-vscode-view.focus');
+        } catch { /* 视图不可用时仍尝试投递 */ }
+        // 首次唤出侧边栏时首个会话由前端加载完成后创建，等它就绪再建 Design 会话
+        const active = await this.waitForActiveSession();
+        if (!active) throw new Error(t('host.review.noSession'));
+        const created = await this.createNewSession({ agentMode: 'Design' });
+        if (!created.ok || !created.sessionId) throw new Error(created.error || t('chat.createSessionFailed'));
+        const fresh = await this.waitForSessionReady(created.sessionId);
+        if (!fresh) throw new Error(t('host.review.noSession'));
+        fresh.processUserInput(t('host.cfg.designDemoPrompt', { name: skillName }));
+        return {};
     }
 
     // ─── 代码审查 ─────────────────────────────────────────────────────────────

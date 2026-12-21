@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { VscodeApi } from './types';
 import { getColorByName } from './utils/iconUtils';
-import { RefreshIcon, ExpandArrowIcon, OpenIcon, TrashIcon, GitHubIcon } from './utils/svgIcons';
+import { RefreshIcon, ExpandArrowIcon, OpenIcon, PlayIcon, TrashIcon, GitHubIcon } from './utils/svgIcons';
 import { DesignSkillInfo, DesignSystemInfo, DesignSystemColor, CatalogDesignItem, DesignResourceKind } from './types/design';
 import { useT } from '../common/i18n/react';
 import ClampDescription from './ClampDescription';
@@ -15,7 +15,7 @@ type DesignTabType = 'skills' | 'systems' | 'hub';
 
 const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
     const t = useT();
-    const [activeTab, setActiveTab] = useState<DesignTabType>('systems');
+    const [activeTab, setActiveTab] = useState<DesignTabType>('skills');
 
     const [skills, setSkills] = useState<DesignSkillInfo[]>([]);
     const [skillsLoading, setSkillsLoading] = useState(true);
@@ -38,6 +38,7 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
     const [catalogError, setCatalogError] = useState<string | null>(null);
     const [catalogLoading, setCatalogLoading] = useState(false);
     const [busyKeys, setBusyKeys] = useState<Set<string>>(new Set());
+    const [demoBusyKeys, setDemoBusyKeys] = useState<Set<string>>(new Set());
     // 消息回调闭包捕获的是旧 catalog，用 ref 取最新依赖关系
     const catalogRef = useRef<CatalogDesignItem[]>([]);
     useEffect(() => {
@@ -123,6 +124,13 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
                     clearBusy(message.id, 'uninstall');
                     applyCatalogResult(message);
                     break;
+                case 'designDemoResult':
+                    setDemoBusyKeys(prev => {
+                        const next = new Set(prev);
+                        next.delete(message.skillName);
+                        return next;
+                    });
+                    break;
             }
         };
 
@@ -200,6 +208,12 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
         vscode.postMessage({ command: 'openFile', filePath });
     };
 
+    const handleDemo = (skillName: string) => {
+        if (!skillName || demoBusyKeys.has(skillName)) return;
+        setDemoBusyKeys(prev => new Set(prev).add(skillName));
+        vscode.postMessage({ command: 'designDemo', skillName });
+    };
+
     const resolveSkillMdPath = (folderName: string): string => {
         if (!folderName) return '';
         const sep = folderName.includes('\\') && !folderName.includes('/') ? '\\' : '/';
@@ -259,6 +273,14 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
                 )}
             </div>
             <div className="section-card-actions">
+                <button
+                    className="section-icon-btn"
+                    title={t('config.design.demo')}
+                    disabled={demoBusyKeys.has(folderName)}
+                    onClick={(e) => { e.stopPropagation(); handleDemo(folderName); }}
+                >
+                    {demoBusyKeys.has(folderName) ? <span className="spinner" /> : <PlayIcon />}
+                </button>
                 <button
                     className="section-icon-btn"
                     title={t('config.design.openSkillMd')}
@@ -606,21 +628,21 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
         <div className="agent-config plugin-config">
             <div className="tab-navigation">
                 <div
-                    className={`tab-item ${activeTab === 'systems' ? 'active' : ''}`}
-                    onClick={() => setActiveTab('systems')}
-                >
-                    {t('config.design.tab.systems')}
-                    {systems.length > 0 && (
-                        <span className="section-tab-count">{systems.length}</span>
-                    )}
-                </div>
-                <div
                     className={`tab-item ${activeTab === 'skills' ? 'active' : ''}`}
                     onClick={() => setActiveTab('skills')}
                 >
                     {t('config.design.tab.skills')}
                     {skills.length > 0 && (
                         <span className="section-tab-count">{skills.length}</span>
+                    )}
+                </div>
+                <div
+                    className={`tab-item ${activeTab === 'systems' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('systems')}
+                >
+                    {t('config.design.tab.systems')}
+                    {systems.length > 0 && (
+                        <span className="section-tab-count">{systems.length}</span>
                     )}
                 </div>
                 <div

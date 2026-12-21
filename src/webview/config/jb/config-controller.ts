@@ -466,6 +466,7 @@ export class ConfigController {
                 break;
             case 'installDesignCatalogItem': await this.installDesignCatalogItem(m.id); break;
             case 'uninstallDesignCatalogItem': await this.uninstallDesignCatalogItem(m.id); break;
+            case 'designDemo': await this.startDesignDemo(m.skillName); break;
 
             // ─── 编辑器操作（复用聊天已通的 channel）────────────────────
             case 'openFile': this.t.editor('openFile', { filePath: m.filePath, line: m.line, endLine: m.endLine }); break;
@@ -688,6 +689,24 @@ export class ConfigController {
         } catch (e: any) {
             const message = t('host.cfg.opFailed', { op: t('host.cfg.op.uninstallDesign'), error: e?.message || t('common.unknownError') });
             this.postToApp({ command: 'uninstallDesignCatalogItemResult', success: false, id, message });
+        }
+    }
+
+    /** 设计技能卡片「Demo」：Kotlin 侧确认并删除项目 .sema/design（旧设计页面不再保留），再激活聊天面板下发 Design 会话 + 自动发送指令 */
+    private async startDesignDemo(skillName: any): Promise<void> {
+        const name = typeof skillName === 'string' ? skillName.trim() : '';
+        if (!name) return;
+        try {
+            const r = await this.t.callEditor('designDemo', {
+                prompt: t('host.cfg.designDemoPrompt', { name }),
+                confirmMessage: t('host.cfg.designDemoConfirm', { name }),
+                confirmLabel: t('host.cfg.designDemoConfirmAction'),
+                blockedMessage: t('host.cfg.designDemoRunning'),
+            });
+            this.postToApp({ command: 'designDemoResult', skillName: name, success: true, cancelled: !!r?.cancelled, blocked: !!r?.blocked });
+        } catch (e: any) {
+            const message = t('host.cfg.opFailed', { op: t('host.cfg.op.designDemo'), error: e?.message || t('common.unknownError') });
+            this.postToApp({ command: 'designDemoResult', skillName: name, success: false, message });
         }
     }
 

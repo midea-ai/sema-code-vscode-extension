@@ -587,6 +587,7 @@ export const en: Record<keyof typeof zh, string> = {
 
     // ── config: design ──
     'config.design.openSkillMd': 'Open SKILL.md',
+    'config.design.demo': 'Generate demo',
     'config.design.noSkills': 'No design skills',
     'config.design.noSystems': 'No design systems',
     'config.design.tab.systems': 'Design Systems',
@@ -968,6 +969,11 @@ Create any kind of project files here; the Sema extension adapts to the current 
     'host.cfg.op.uninstallDesign': 'Uninstall design resource',
     'host.cfg.confirmOverwriteDesign': '"{name}" already exists in the target folder. Reinstalling will overwrite the existing files. Continue?',
     'host.cfg.confirmUninstallDesign': 'Uninstall "{name}"? Installed files in the global designs folder will be removed.',
+    'host.cfg.op.designDemo': 'Generate design demo',
+    'host.cfg.designDemoPrompt': 'Create a simple demo in the {name} skill style',
+    'host.cfg.designDemoConfirm': 'Continuing will delete .sema/design (old design pages will not be kept) and generate a "{name}" style demo.',
+    'host.cfg.designDemoConfirmAction': 'Delete and Continue',
+    'host.cfg.designDemoRunning': 'A Design session is running. Wait for it to finish or stop it before generating a demo.',
     'host.cfg.op.createCommand': 'create command',
     'host.cfg.commandCreated': 'Command created',
     'host.cfg.deleteCommandConfirm': 'Delete command "{name}"?',

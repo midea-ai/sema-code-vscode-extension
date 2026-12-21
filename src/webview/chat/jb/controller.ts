@@ -64,6 +64,8 @@ export class Controller {
      * 靠它判断"全局主模型指针是否变化、是否由删模型引起"，对齐 VSCode handleModelUpdate 的 origin 分支。
      */
     private lastGlobalModel: { main: string; list: string[] } | null = null;
+    /** 最近一次上报给 Kotlin 的「是否有运行中 Design 会话」，仅在变化时发送 */
+    private runningDesignReported = false;
 
     constructor(private t: Transport, private postToApp: (msg: any) => void) {
         this.core = new RemoteCore(t);
@@ -133,7 +135,7 @@ export class Controller {
                 this.t.editor('notifySessionCreated', {});
             },
             // 存档触发点（对齐 semaSidebarProvider）：状态回 idle、话题更新时防抖存历史。
-            onStateChange: (sid, state) => { if (state === 'idle') this.debouncedSaveSession(sid); },
+            onStateChange: (sid, state) => { this.reportDesignState(); if (state === 'idle') this.debouncedSaveSession(sid); },
             onTopicUpdate: (sid) => this.debouncedSaveSession(sid),
             // 文件写完：core 已在写盘前捕获基线，这里只触发面板整表刷新（连续写完合并到一次）
             onToolExecutionComplete: (sid, data: any) => {
@@ -159,7 +161,7 @@ export class Controller {
                 await this.postEnvInfo();
                 await this.createSession({ agentMode: msg.mode, permissionLevel: msg.permissionLevel });
                 break;
-            case 'createSession': await this.createSession({ agentMode: msg.mode, permissionLevel: msg.permissionLevel }); break;
+            case 'createSession': await this.createSession({ agentMode: msg.mode, permissionLevel: msg.permissionLevel, initialPrompt: msg.prompt }); break;
             // 从历史面板加载会话（跨 JCEF：Kotlin bus → host 通路下发）
             case 'loadHistorySession': await this.loadHistorySession(msg.session); break;
             case 'switchSession': if (sid) { this.activeSessionId = sid; this.core.setActiveSession(sid); this.reportState(); } break;
@@ -297,7 +299,7 @@ export class Controller {
      * 建会话。复刻 VSCode createNewSession 的历史重放：传 sessionId → sema-core 按 id 重新
      * 水合 LLM 上下文（可续聊）；传 historyContent → 纯客户端把历史 UI 消息灌回 React。
      */
-    private async createSession(opts: { agentMode?: any; permissionLevel?: any; sessionId?: string; historyContent?: any[]; title?: string; excludeId?: string; silentMaxError?: boolean } = {}): Promise<{ ok: boolean; sessionId?: string; error?: string; maxReached?: boolean }> {
+    private async createSession(opts: { agentMode?: any; permissionLevel?: any; sessionId?: string; historyContent?: any[]; title?: string; excludeId?: string; silentMaxError?: boolean; initialPrompt?: string } = {}): Promise<{ ok: boolean; sessionId?: string; error?: string; maxReached?: boolean }> {
         // 会话数上限（对齐 VSCode createNewSession）：先回收一个打开后没有变化的会话腾位置。
         if (!(await this.ensureSessionSlot(opts.excludeId ?? opts.sessionId))) {
             const error = t('host.maxSessions', { max: MAX_SESSIONS });
@@ -345,7 +347,24 @@ export class Controller {
         this.draftSessionIds.delete(res.sessionId);
         this.touchedSessionIds.delete(res.sessionId);
         this.reportState();
+        this.reportDesignState();
+        if (opts.initialPrompt) void this.sendPromptWhenReady(res.sessionId, opts.initialPrompt);
         return { ok: true, sessionId: res.sessionId };
+    }
+
+    /** 等会话就绪后自动发送首条输入（设计技能 Demo）；超时放弃 */
+    private async sendPromptWhenReady(sessionId: string, prompt: string): Promise<void> {
+        const deadline = Date.now() + 10_000;
+        for (;;) {
+            const entry = this.sessions.get(sessionId);
+            if (!entry) return;
+            if (entry.wrapper.isReady()) {
+                entry.wrapper.processUserInput(prompt);
+                return;
+            }
+            if (Date.now() >= deadline) return;
+            await new Promise(resolve => setTimeout(resolve, 100));
+        }
     }
 
     /** /handoff 轮完成：未满上限则新开会话填入首条输入并发送；已满 5 个则提示用户手动复制继续 */
@@ -367,41 +386,39 @@ export class Controller {
             }
             return;
         }
-        const deadline = Date.now() + 10_000;
-        for (;;) {
-            const entry = this.sessions.get(created.sessionId);
-            if (!entry) return;
-            if (entry.wrapper.isReady()) {
-                entry.wrapper.processUserInput(data.prompt);
-                return;
-            }
-            if (Date.now() >= deadline) return;
-            await new Promise(resolve => setTimeout(resolve, 100));
-        }
+        await this.sendPromptWhenReady(created.sessionId, data.prompt);
     }
 
     /**
-     * 会话数达到上限时，回收一个「打开后没有变化」的会话腾位置（对齐 semaSidebarProvider）。
+     * 会话数达到上限时腾位置：先回收一个「打开后没有变化」的会话；没有则关闭最早打开的
+     * 空闲会话（内容已落盘，之后可从历史面板重新加载），对齐 semaSidebarProvider。
      * 返回能否继续创建；excludeId 用于排除调用方自己正在用的会话（如分支的源会话）。
      */
     private async ensureSessionSlot(excludeId?: string): Promise<boolean> {
         if (this.sessions.size < MAX_SESSIONS) return true;
-        const candidate = this.findUntouchedSession(excludeId);
+        const candidate = this.findReclaimableSession(excludeId);
         if (!candidate) return false;
         this.closeSession(candidate);
         return true;
     }
 
-    /** 内容指纹仍等于打开时、空闲、无待落盘、无草稿、非活跃 tab 的会话中，取最早打开的。 */
-    private findUntouchedSession(excludeId?: string): string | null {
+    /**
+     * 选一个可回收的会话（对齐 semaSidebarProvider.findReclaimableSession）：优先「打开后没有变化」的；
+     * 没有则退回最早打开的空闲会话。活跃 tab、处理中、输入框有草稿的会话一律不回收。
+     */
+    private findReclaimableSession(excludeId?: string): string | null {
+        let idleFallback: string | null = null;
         for (const [sid, entry] of this.sessions) {
             if (sid === excludeId || sid === this.activeSessionId || this.draftSessionIds.has(sid)) continue;
+            if (entry.wrapper.getCurrentState() !== 'idle') continue;
             const baseline = this.sessionBaselines.get(sid);
-            if (baseline === undefined || this.touchedSessionIds.has(sid)) continue;
-            if (this.saveTimers.has(sid) || entry.wrapper.getCurrentState() !== 'idle') continue;
-            if (this.sessionFingerprint(entry.wrapper) === baseline) return sid;
+            if (baseline !== undefined && !this.touchedSessionIds.has(sid)
+                && !this.saveTimers.has(sid) && this.sessionFingerprint(entry.wrapper) === baseline) {
+                return sid;
+            }
+            idleFallback ??= sid;
         }
-        return null;
+        return idleFallback;
     }
 
     /** 会话当前内容的轻量指纹：消息条数 + 末条消息 id + 标题（对齐 semaSidebarProvider） */
@@ -627,6 +644,7 @@ export class Controller {
         }
         this.postToApp({ type: 'sessionClosed', sessionId: sid, nextActiveId: this.activeSessionId });
         this.reportState();
+        this.reportDesignState();
     }
 
     /**
@@ -820,6 +838,16 @@ export class Controller {
                 activeId: this.activeSessionId,
             }),
         });
+    }
+
+    /** 是否有运行中的 Design 会话；变化时上报 Kotlin，设计技能 Demo 据此拦截 */
+    private reportDesignState(): void {
+        const running = Array.from(this.sessions.values()).some(
+            (e) => e.wrapper.getAgentMode() === 'Design' && e.wrapper.getCurrentState() === 'processing'
+        );
+        if (running === this.runningDesignReported) return;
+        this.runningDesignReported = running;
+        this.t.editor('designState', { running });
     }
 
     private debouncedSaveSession(sid: string | undefined): void {

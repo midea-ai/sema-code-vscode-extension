@@ -167,6 +167,13 @@ export const OpenIcon: React.FC<{ size?: number }> = ({ size = 14 }) => (
     </svg>
 );
 
+export const PlayIcon: React.FC<{ size?: number }> = ({ size = 14 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="10" />
+        <polygon points="10 8 16 12 10 16 10 8" />
+    </svg>
+);
+
 // ===== 配置页侧栏导航图标（与上面导入页同一套 Lucide 图形）=====
 // 侧栏统一细线（与「规则与记忆」视觉一致），这几个只用于侧栏，线宽直接定死为 1.6
 

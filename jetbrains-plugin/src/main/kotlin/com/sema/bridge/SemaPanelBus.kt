@@ -27,12 +27,16 @@ class SemaPanelBus {
     @Volatile var activeId: String? = null
         private set
 
+    /** 是否存在正在运行的 Design 会话（聊天 controller 状态变化时上报）；设计技能 Demo 据此拦截 */
+    @Volatile var runningDesignSession: Boolean = false
+
     // ── 聊天面板 ──────────────────────────────────────────────────────────────
 
     @Synchronized
     fun registerChat(push: (String) -> Unit) {
         chatPush = push
         chatReady = false // 新面板/新 webview：等 controller 上报状态再视为就绪
+        runningDesignSession = false
     }
 
     @Synchronized
@@ -40,6 +44,7 @@ class SemaPanelBus {
         if (chatPush === push) {
             chatPush = null
             chatReady = false
+            runningDesignSession = false
         }
     }
 
