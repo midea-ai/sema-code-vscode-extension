@@ -1183,7 +1183,7 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
             <AgentDialogContext.Provider value={agentDialogSignal}>
             <div className="chat-session" style={{ display: active ? 'flex' : 'none' }}>
                 <div className="output-scroll-wrap">
-                <div id="output-container" ref={outputContainerRef} className={overflow && !stick ? 'fade-bottom' : undefined}>
+                <div id="output-container" ref={outputContainerRef} className={[stick && 'stick-bottom', overflow && !stick && 'fade-bottom'].filter(Boolean).join(' ') || undefined}>
                 <div className="output-content" ref={outputContentRef}>
                     {renderedContent}
                     {progressMessage && (
