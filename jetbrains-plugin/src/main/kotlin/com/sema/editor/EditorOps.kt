@@ -520,22 +520,55 @@ class EditorOps(
         pushAppMessage(message)
     }
 
-    /** 读系统剪贴板里“复制的文件”路径（AWT javaFileListFlavor），工作区内转相对路径。对齐 readClipboardFiles。 */
+    /** 读系统剪贴板里“复制的文件”路径，工作区内转相对路径。对齐 readClipboardFiles。 */
     private fun requestClipboardFiles() {
         val base = project.basePath
         val paths: List<String> = runCatching {
-            val cb = java.awt.Toolkit.getDefaultToolkit().systemClipboard
-            if (cb.isDataFlavorAvailable(java.awt.datatransfer.DataFlavor.javaFileListFlavor)) {
-                @Suppress("UNCHECKED_CAST")
-                val files = cb.getData(java.awt.datatransfer.DataFlavor.javaFileListFlavor) as List<File>
-                files.map { relPath(it.path, base) }
-            } else emptyList()
+            val abs = if (com.intellij.openapi.util.SystemInfo.isMac) {
+                // Finder 多选复制时每个文件是独立 pasteboard item，AWT 的 javaFileListFlavor 依赖
+                // Finder 额外写入的 NSFilenamesPboardType，可能只拿到部分；macOS 优先 JXA 直读全部 file URL
+                readMacClipboardFiles().ifEmpty { readAwtClipboardFiles() }
+            } else readAwtClipboardFiles()
+            abs.map { relPath(it, base) }
         }.getOrElse { emptyList() }
         val message = JsonObject().apply {
             addProperty("type", "clipboardFilesResult")
             add("paths", gson.toJsonTree(paths))
         }
         pushAppMessage(message)
+    }
+
+    /** macOS：用 JXA 遍历 NSPasteboard 全部 item，取出所有 file URL 的 POSIX 路径。 */
+    private fun readMacClipboardFiles(): List<String> {
+        val script = """ObjC.import('AppKit');
+const pb = ${'$'}.NSPasteboard.generalPasteboard;
+const urls = pb.readObjectsForClassesOptions(${'$'}([${'$'}.NSURL]), ${'$'}({}));
+const out = [];
+if (urls) {
+  for (let i = 0; i < urls.count; i++) {
+    const u = urls.objectAtIndex(i);
+    if (ObjC.unwrap(u.scheme) !== 'file') continue;
+    const p = ObjC.unwrap(u.path);
+    if (p) out.push(p);
+  }
+}
+out.join('\n');"""
+        val proc = ProcessBuilder("osascript", "-l", "JavaScript", "-e", script).start()
+        if (!proc.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            proc.destroyForcibly()
+            return emptyList()
+        }
+        return proc.inputStream.bufferedReader(Charsets.UTF_8).readText()
+            .split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    /** Windows / Linux：AWT javaFileListFlavor 读剪贴板文件列表。 */
+    private fun readAwtClipboardFiles(): List<String> {
+        val cb = java.awt.Toolkit.getDefaultToolkit().systemClipboard
+        if (!cb.isDataFlavorAvailable(java.awt.datatransfer.DataFlavor.javaFileListFlavor)) return emptyList()
+        @Suppress("UNCHECKED_CAST")
+        val files = cb.getData(java.awt.datatransfer.DataFlavor.javaFileListFlavor) as List<File>
+        return files.map { it.path }
     }
 
     /** 输入历史读取（项目级 PropertiesComponent，对齐 VSCode workspaceState 'sema.inputHistory'）。 */

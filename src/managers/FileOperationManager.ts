@@ -429,22 +429,23 @@ export class FileOperationManager {
         try {
             let absolutePaths: string[] = [];
             if (process.platform === 'darwin') {
-                // 单文件返回单个 furl，多文件返回 list；非文件剪贴板会抛错走 on error 分支
-                const script = `try
-set fileList to (the clipboard as «class furl»)
-set out to ""
-if class of fileList is list then
-repeat with f in fileList
-set out to out & POSIX path of f & linefeed
-end repeat
-else
-set out to POSIX path of fileList
-end if
-return out
-on error
-return ""
-end try`;
-                const { stdout } = await execFileAsync('osascript', ['-e', script], { timeout: 1500 });
+                // 用 JXA 直接读 NSPasteboard：Finder 多选复制时每个文件是一个独立 pasteboard item，
+                // AppleScript 的 `the clipboard as «class furl»` 只会取到第一个 item，会丢文件；
+                // readObjectsForClasses:options: 会遍历全部 item，单/多文件都覆盖。
+                const script = `ObjC.import('AppKit');
+const pb = $.NSPasteboard.generalPasteboard;
+const urls = pb.readObjectsForClassesOptions($([$.NSURL]), $({}));
+const out = [];
+if (urls) {
+  for (let i = 0; i < urls.count; i++) {
+    const u = urls.objectAtIndex(i);
+    if (ObjC.unwrap(u.scheme) !== 'file') continue;
+    const p = ObjC.unwrap(u.path);
+    if (p) out.push(p);
+  }
+}
+out.join('\\n');`;
+                const { stdout } = await execFileAsync('osascript', ['-l', 'JavaScript', '-e', script], { timeout: 1500 });
                 absolutePaths = stdout.split('\n').map(s => s.trim()).filter(Boolean);
             } else if (process.platform === 'win32') {
                 const script = [
