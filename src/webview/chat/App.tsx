@@ -47,6 +47,8 @@ interface ChatSessionProps {
     vscode: AppProps['vscode'];
     sessionId: string;
     active: boolean;
+    /** 是否为 claw 远程会话（不展示上下文建议条） */
+    isClaw?: boolean;
     /** 上报本会话是否有待用户响应的权限/表单弹窗 */
     onWaitingChange?: (sessionId: string, waiting: boolean) => void;
 }
@@ -55,7 +57,7 @@ interface ChatSessionProps {
  * 单个会话视图。每个会话一个实例，自带独立 state；非 active 时隐藏但保持挂载，
  * 后台事件持续更新其内存状态。
  */
-const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId, active, onWaitingChange }) => {
+const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId, active, isClaw, onWaitingChange }) => {
     const t = useT();
     // 包一层：给本会话子树发出的所有消息自动补 sessionId（未显式设置时），
     // 避免 FileChangesPanel/EditBlock 等子组件发的 showFileDiff/restore 因缺 sessionId
@@ -308,6 +310,7 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
                         lastTurnCompletedRef.current = !!message.turnCompleted;
                         if (
                             message.turnCompleted
+                            && !isClaw
                             && !handoffSuggestedRef.current
                             && shouldSuggestHandoff(tokenInfoRef.current)
                         ) {
@@ -322,6 +325,7 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
                     if (
                         processingStateRef.current === 'idle'
                         && lastTurnCompletedRef.current
+                        && !isClaw
                         && !handoffSuggestedRef.current
                         && shouldSuggestHandoff(message.tokenInfo)
                     ) {
@@ -1540,6 +1544,7 @@ const App: React.FC<AppProps> = ({ vscode }) => {
                         vscode={vscode}
                         sessionId={s.id}
                         active={s.id === activeId}
+                        isClaw={s.isClaw}
                         onWaitingChange={handleWaitingChange}
                     />
                 ))}
