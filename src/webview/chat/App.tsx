@@ -675,17 +675,43 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
         setStick(v);
     };
 
-    // 程序触发的置底:打标志位,让 scroll 监听能区分“程序滚的”和“用户滚的”
+    // 程序触发的置底：打标志位让 scroll 监听区分“程序滚的”和“用户滚的”。
+    // 目标位置取赋值后读回的真实钳位值，避免高分屏/非 100% 缩放下的亚像素取整差被误判为用户上滑。
     const doScrollToBottom = () => {
         const el = outputContainerRef.current;
         if (!el) return;
-        // scrollTop 已在最底时赋值不会触发 scroll 事件,此时不能留下标志位,否则会吞掉下一次用户滚动
-        if (el.scrollTop < el.scrollHeight - el.clientHeight - 1) {
-            programmaticScrollRef.current = true;
-            programmaticTargetRef.current = el.scrollHeight - el.clientHeight;
+        if (stickRafRef.current) {
+            cancelAnimationFrame(stickRafRef.current);
+            stickRafRef.current = 0;
         }
+        const prevTop = el.scrollTop;
         el.scrollTop = el.scrollHeight;
-        snapTopRef.current = el.scrollTop;   // 读回钳位后的实际位置
+        const nextTop = el.scrollTop;
+        snapTopRef.current = nextTop;   // 读回钳位后的实际位置
+        // 只有实际产生了位移才会触发异步 scroll 事件；原地赋值不能留标志位，否则会吞掉下一次用户滚动
+        if (nextTop !== prevTop) {
+            programmaticScrollRef.current = true;
+            programmaticTargetRef.current = nextTop;
+        }
+    };
+
+    // 内容变矮（如新开一轮时上一轮工具块/diff 折叠、BashBlock 收起）或容器变高（如输入框清空变矮、提示条隐藏）时，
+    // 即使 overflow-anchor: none，浏览器仍会把 scrollTop 向下钳位并排队一个异步 scroll 事件。
+    // 若在下一帧 scroll 事件派发前又有新内容撑高（如 ProcessingSpinner 挂载或流式输出），
+    // handleScroll 会拿旧的 lastScrollTop / programmaticTarget 误判为用户上滑。
+    // 贴底期间只要此时确实紧贴底部（dist <= 2），立即将各基准位置同步到当前钳位值。
+    const syncClampedScroll = () => {
+        const el = outputContainerRef.current;
+        if (!el || !stickRef.current || !activeRef.current || el.clientHeight === 0) return;
+        const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+        const top = el.scrollTop;
+        if (maxTop - top <= 2) {
+            snapTopRef.current = top;
+            lastScrollTopRef.current = top;
+            if (programmaticScrollRef.current) {
+                programmaticTargetRef.current = Math.min(programmaticTargetRef.current, top);
+            }
+        }
     };
 
     const scrollToBottom = () => {
@@ -712,9 +738,14 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
         if (!container || !content) return;
 
         const onResize = () => {
+            if (!activeRef.current || container.clientHeight === 0) return;
             const canScroll = container.scrollHeight - container.clientHeight > 1;
             setOverflow(canScroll);
-            if (!stickRef.current || !canScroll) return;
+            if (!stickRef.current) return;
+            // 先于 !canScroll 同步钳位基准：内容折叠后即使缩回一屏以内，scrollTop 已被钳位到 0，
+            // 若不更新 lastScrollTop，下一帧前新内容再次撑出滚动条时仍会被误判为上滑
+            syncClampedScroll();
+            if (!canScroll) return;
             if (Math.abs(container.scrollTop - snapTopRef.current) <= 1) {
                 doScrollToBottom();
                 return;
@@ -755,8 +786,15 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
     }, [messages, active]);
     useEffect(() => () => cancelAnimationFrame(primeRafRef.current), []);
 
+    // 子组件（如 UserInputBlock）的 useLayoutEffect 同步测量高度会触发强制布局并导致 scrollTop 钳位；
+    // 若同帧紧接着有新提交（如 ProcessingSpinner 挂载）再撑高内容，等到 ResizeObserver 时 dist 已大于 2。
+    // 在父层 useLayoutEffect 立即补一次钳位基准同步，避免跨提交竞态。
+    useLayoutEffect(() => {
+        syncClampedScroll();
+    }, [messages, pendingInputs, processingState, progressMessage, activeDialog, streamingAssistantId, streamingToolId, showHandoffBanner, goal, runningTasks, todos, fileChanges, active]);
+
     // 贴底判定按滚动方向：向上滚立即离底，不设距离阈值（流式高频置底时小步上滑会被反复拽回）；
-    // 向下滚到底部附近恢复贴底。dist>1 排除 macOS 橡皮筋回弹与内容缩短时的 scrollTop 钳位被误判为上滑。
+    // 向下滚到底部附近恢复贴底。dist>2 排除 macOS 橡皮筋回弹、高分屏缩放亚像素误差与内容缩短时的 scrollTop 钳位。
     useEffect(() => {
         const container = outputContainerRef.current;
         if (!container) return;
@@ -770,13 +808,13 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
                 // 程序置底和用户上滑经常合并成同一个 scroll 事件。整帧吞掉会让 stick 保持 true、
                 // 下一帧又被拽回底部；scrollTop 低于置底目标值就说明混进了用户的上滑，按上滑处理。
                 if (top < programmaticTargetRef.current - 1
-                    && container.scrollHeight - top - container.clientHeight > 1) {
+                    && container.scrollHeight - top - container.clientHeight > 2) {
                     setStickState(false);
                 }
                 return;
             }
             const dist = container.scrollHeight - top - container.clientHeight;
-            if (up && dist > 1) {
+            if (up && dist > 2) {
                 setStickState(false);
             } else if (!up && dist < 80) {
                 setStickState(true);
@@ -800,6 +838,7 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
 
     const handleSend = (text: string, files: SelectedFile[], attachments: ImageAttachment[] = [], pastes: PasteAttachment[] = []) => {
         setStickState(true);
+        doScrollToBottom();
         setInputPrediction('');
         setShowHandoffBanner(false);
         if (processingState !== 'processing') {
