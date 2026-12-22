@@ -465,8 +465,13 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 3px;
+    gap: 2px;
     flex-shrink: 0;
+}
+
+/* 圆环与语音按钮间距 2px，发送按钮左侧额外补 2px 共 4px */
+.input-actions > :not(:first-child) .send-btn {
+    margin-left: 2px;
 }
 
 /* 发送/停止按钮 */
@@ -506,7 +511,7 @@
     cursor: not-allowed;
 }
 
-/* 语音输入按钮（仅 macOS） */
+/* 语音输入按钮（仅 macOS）：与底部模型名文字同色 */
 .voice-btn {
     display: flex;
     align-items: center;
@@ -516,10 +521,9 @@
     padding: 0;
     background-color: transparent;
     border: none;
-    border-radius: 50%;
+    border-radius: 4px;
     color: var(--chat-text-secondary);
     cursor: pointer;
-    opacity: 0.65;
     transition: all 0.2s;
 }
 
@@ -530,7 +534,7 @@
 
 .voice-btn:hover:not(:disabled) {
     background-color: var(--chat-bg-list-hover);
-    opacity: 1;
+    color: var(--chat-text-primary);
 }
 
 .voice-btn:disabled {
@@ -587,15 +591,16 @@
     mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 10px), transparent);
 }
 
-/* 上下文用量：平时只显示圆环，悬浮时变成带背景的胶囊并在圆环左侧显示百分比 */
+/* 上下文用量：窄容器只显示圆环（与高度等宽成方形），宽容器在圆环右侧常驻显示百分比 */
 .token-progress {
     display: flex;
     align-items: center;
-    flex-direction: row-reverse;
-    gap: 4px;
+    justify-content: center;
+    flex-direction: row;
+    gap: 3px;
+    min-width: 22px;
     height: 22px;
-    padding: 0 4px;
-    margin-right: 2px;
+    padding: 0 3px;
     border-radius: 4px;
     cursor: default;
     user-select: none;
@@ -607,8 +612,8 @@
 }
 
 .token-circle {
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
     flex-shrink: 0;
     transform: rotate(-90deg);
 }
@@ -616,17 +621,17 @@
 .token-circle-bg {
     fill: none;
     stroke: var(--chat-text-primary);
-    stroke-width: 3.5;
-    opacity: 0.15;
+    stroke-width: 4.5;
+    opacity: 0.25;
 }
 
 .token-circle-progress {
     fill: none;
     stroke: var(--chat-text-primary);
-    stroke-width: 3.5;
+    stroke-width: 4.5;
     stroke-linecap: round;
     transition: stroke-dasharray 0.3s ease;
-    opacity: 0.7;
+    opacity: 0.9;
 }
 
 .token-progress.warn .token-circle-progress {
@@ -639,20 +644,28 @@
     opacity: 1;
 }
 
-/* 百分比常驻占位（visibility 而非 display）：胶囊宽度固定，悬浮时左侧三个控件位置不变 */
+/* 窄容器只显示圆环，悬浮也不显示百分比 */
 .token-percentage {
-    visibility: hidden;
-    min-width: 38px;
-    text-align: right;
+    display: none;
     font-size: var(--chat-font-sm);
+    /* 与语音图标（.voice-btn）同色 */
     color: var(--chat-text-secondary);
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.02em;
     line-height: 1;
+    white-space: nowrap;
+    transition: color 0.15s ease;
 }
 
-.token-progress:hover .token-percentage {
-    visibility: visible;
+.token-progress:hover:not(.danger) .token-percentage {
+    color: var(--chat-text-primary);
+}
+
+/* 宽容器百分比常驻显示 */
+@container (min-width: 501px) {
+    .token-percentage {
+        display: inline;
+    }
 }
 
 /* 悬浮提示：首行占用百分比，次行 已用 / 上限 */
@@ -670,6 +683,7 @@
 
 .token-progress.danger .token-percentage {
     color: var(--chat-color-error);
+    opacity: 1;
 }
 
 /* 左下角容器 - 包含 Agent 模式和模型信息 */
@@ -1168,7 +1182,7 @@ svg.provider-logo-openrouter {
 
 /* 响应式隐藏：侧边栏变窄时依次隐藏底部左侧元素（Agent -> 权限 -> 模型） */
 /* 第一阶段：Agent 模式选择器消失 */
-@container (max-width: 360px) {
+@container (max-width: 380px) {
     .agent-mode-container,
     .separator-model {
         display: none;
@@ -1196,7 +1210,7 @@ svg.provider-logo-openrouter {
 }
 
 /* 第二阶段：权限档位选择器消失 */
-@container (max-width: 280px) {
+@container (max-width: 300px) {
     .permission-level-container,
     .separator-autoedit {
         display: none;
