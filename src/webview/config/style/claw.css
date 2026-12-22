@@ -4,51 +4,10 @@
     gap: 20px;
 }
 
-/* ===== 页头：标题 + Beta 徽章，右侧信息提示图标 ===== */
+/* ===== 页头 ===== */
 .claw-page-head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-}
-
-.claw-page-title-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-}
-
-.claw-beta-badge {
-    display: inline-flex;
-    align-items: center;
-    height: 20px;
-    padding: 0 7px;
-    border-radius: 5px;
-    font-size: 11px;
-    font-weight: 600;
-    line-height: 1;
-    color: var(--vscode-descriptionForeground);
-    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 10%, transparent);
-    user-select: none;
-}
-
-.claw-head-info {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    color: var(--vscode-descriptionForeground);
-    cursor: help;
-    flex-shrink: 0;
-    transition: color 0.15s ease, background-color 0.15s ease;
-}
-
-.claw-head-info:hover {
-    color: var(--vscode-foreground);
-    background: color-mix(in srgb, var(--vscode-foreground, #ccc) 8%, transparent);
 }
 
 /* ===== 渠道卡片列表 ===== */
@@ -59,6 +18,8 @@
 }
 
 .claw-card {
+    /* 作为窄卡片判断的容器（见下方 @container），不依赖视口宽度 */
+    container-type: inline-size;
     background: var(--s-card-bg);
     border: 1px solid var(--s-card-border);
     border-radius: 12px;
@@ -267,9 +228,10 @@ button[type="button"].claw-icon-btn:active:not(:disabled) {
 /* ===== 扫码中面板 ===== */
 .claw-qr-body {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 32px;
+    gap: 20px 32px;
     padding: 24px 24px 28px;
 }
 
@@ -375,6 +337,7 @@ button[type="button"].claw-qr-mask-btn:active:not(:disabled) {
     display: flex;
     flex-direction: column;
     min-width: 210px;
+    max-width: 100%;
 }
 
 .claw-qr-guide-title {
@@ -1060,6 +1023,28 @@ button[type="button"].claw-feishu-help-link:active {
     margin-top: 24px;
 }
 
+/* ===== 窄卡片：扫码面板竖排并隐藏引导文案 ===== */
+@container (max-width: 470px) {
+    .claw-qr-body {
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .claw-qr-guide {
+        align-items: center;
+        min-width: 0;
+    }
+
+    .claw-qr-guide-title,
+    .claw-qr-steps {
+        display: none;
+    }
+
+    .claw-qr-footer {
+        margin-top: 0;
+    }
+}
+
 /* ===== 窄屏响应式 ===== */
 @media (max-width: 560px) {
     .claw-card-header {
@@ -1080,5 +1065,29 @@ button[type="button"].claw-feishu-help-link:active {
 
     .claw-setting-card {
         flex-wrap: wrap;
+    }
+}
+
+/* 不支持容器查询的环境（旧 JCEF）退化为按视口宽度判断 */
+@supports not (container-type: inline-size) {
+    @media (max-width: 680px) {
+        .claw-qr-body {
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .claw-qr-guide {
+            align-items: center;
+            min-width: 0;
+        }
+
+        .claw-qr-guide-title,
+        .claw-qr-steps {
+            display: none;
+        }
+
+        .claw-qr-footer {
+            margin-top: 0;
+        }
     }
 }

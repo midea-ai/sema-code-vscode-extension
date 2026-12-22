@@ -132,7 +132,8 @@
   "scripts": {
     "compile": "webpack",
     "package": "vsce package",
-    "pet:build": "node pet/build-zips.js"
+    "pet:build": "node pet/build-zips.js",
+    "voice:build": "bash resources/macos-voice-helper/build.sh"
   },
   "devDependencies": {
     "@babel/core": "^7.28.5",

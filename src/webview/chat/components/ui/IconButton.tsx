@@ -328,9 +328,21 @@ export const SendIcon: React.FC = () => {
 // 输入框 停止按钮
 export const StopIcon: React.FC = () => {
     return (
-        // 停止图标 - 空心正方形
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="5" y="5" width="6" height="6" />
+        // 停止图标 - 实心正方形
+        <svg viewBox="0 0 16 16" fill="currentColor">
+            <rect x="3.5" y="3.5" width="9" height="9" rx="1.5" />
+        </svg>
+    );
+};
+
+// 输入框 语音输入按钮
+export const MicIcon: React.FC = () => {
+    return (
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="6" y="2" width="4" height="7" rx="2" />
+            <path d="M3.5 7.5a4.5 4.5 0 0 0 9 0" />
+            <line x1="8" y1="12" x2="8" y2="14" />
+            <line x1="5.5" y1="14" x2="10.5" y2="14" />
         </svg>
     );
 };

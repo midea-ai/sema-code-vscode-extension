@@ -49,6 +49,8 @@ interface ChatSessionProps {
     active: boolean;
     /** 是否为 claw 远程会话（不展示上下文建议条） */
     isClaw?: boolean;
+    /** 宿主是否支持语音输入（由 envInfo 下发，准确区分 Remote-SSH / 平台 / JB） */
+    voiceSupported?: boolean;
     /** 上报本会话是否有待用户响应的权限/表单弹窗 */
     onWaitingChange?: (sessionId: string, waiting: boolean) => void;
 }
@@ -57,7 +59,7 @@ interface ChatSessionProps {
  * 单个会话视图。每个会话一个实例，自带独立 state；非 active 时隐藏但保持挂载，
  * 后台事件持续更新其内存状态。
  */
-const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId, active, isClaw, onWaitingChange }) => {
+const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId, active, isClaw, voiceSupported, onWaitingChange }) => {
     const t = useT();
     // 包一层：给本会话子树发出的所有消息自动补 sessionId（未显式设置时），
     // 避免 FileChangesPanel/EditBlock 等子组件发的 showFileDiff/restore 因缺 sessionId
@@ -1399,6 +1401,7 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
                     permissionLevel={permissionLevel}
                     onPermissionLevelChange={handlePermissionLevelChange}
                     prediction={inputPrediction}
+                    voiceSupported={voiceSupported}
                 />
             </div>
             </AgentDialogContext.Provider>
@@ -1413,8 +1416,12 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
  */
 const App: React.FC<AppProps> = ({ vscode }) => {
     const t = useT();
+    // 语音输入仅 macOS VSCode 本地宿主支持：JB 与非 macOS 客户端直接不展示相关 UI
+    const IS_JB = !!(window as any).__SEMA_JB__;
+    const IS_MAC_CLIENT = /Mac/i.test(navigator.platform || '');
     const [sessions, setSessions] = useState<SessionMeta[]>([]);
     const [activeId, setActiveId] = useState<string | null>(null);
+    const [voiceSupported, setVoiceSupported] = useState<boolean>(false);
     const [errorBanner, setErrorBanner] = useState<string>('');
     const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -1431,6 +1438,7 @@ const App: React.FC<AppProps> = ({ vscode }) => {
                 // 宿主下发的路径展示环境（home / 项目根 / 平台），工具行与权限卡据此缩写 ~、判定项目外
                 case 'envInfo':
                     setPathEnv(message);
+                    setVoiceSupported(!IS_JB && IS_MAC_CLIENT && !!message.voiceSupported);
                     break;
                 case 'sessionOpened':
                     setSessions(prev => {
@@ -1545,6 +1553,7 @@ const App: React.FC<AppProps> = ({ vscode }) => {
                         sessionId={s.id}
                         active={s.id === activeId}
                         isClaw={s.isClaw}
+                        voiceSupported={voiceSupported}
                         onWaitingChange={handleWaitingChange}
                     />
                 ))}

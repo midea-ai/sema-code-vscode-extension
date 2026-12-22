@@ -22,6 +22,9 @@ const TokenProgress: React.FC<TokenProgressProps> = React.memo(({ tokenInfo }) =
         ? Math.min((tokenInfo.useTokens / tokenInfo.maxTokens) * 100, 100)
         : 0;
 
+    // 未占用上下文时不展示圆环
+    if (percentage === 0) return null;
+
     // 生成 tooltip 文本
     const formatTokens = (tokens: number) => {
         if (tokens >= 1000) {

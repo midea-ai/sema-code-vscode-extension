@@ -189,7 +189,7 @@
     overflow: hidden;
     background-color: var(--chat-bg-editor);
     font-family: var(--vscode-editor-font-family, 'Menlo', 'Monaco', 'Courier New', monospace);
-    font-size: var(--chat-font-base);
+    font-size: var(--chat-font-sm);
     line-height: 16px;
 }
 

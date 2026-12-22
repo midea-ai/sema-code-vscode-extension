@@ -7,7 +7,6 @@ import {
     ChevronUpIcon,
     ClockIcon,
     FeishuLogoIcon,
-    InfoCircleIcon,
     MessageCircleMoreIcon,
     MoreHorizontalIcon,
     PaperclipIcon,
@@ -651,13 +650,7 @@ const ClawConfig: React.FC<ClawConfigProps> = ({ vscode }) => {
     return (
         <div className="page-stack claw-config">
             <div className="claw-page-head">
-                <div className="claw-page-title-row">
-                    <h2 className="page-title">{t('config.claw.title')}</h2>
-                    <span className="claw-beta-badge">{t('config.claw.beta')}</span>
-                </div>
-                <span className="claw-head-info" title={t('config.claw.titleTip')}>
-                    <InfoCircleIcon size={17} />
-                </span>
+                <h2 className="page-title">{t('config.claw.title')}</h2>
             </div>
 
             <div className="claw-channel-list">

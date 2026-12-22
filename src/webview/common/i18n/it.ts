@@ -363,7 +363,6 @@ export const it: Partial<Record<keyof typeof zh, string>> = {
     'config.claw.scanQr': 'Scansiona il codice QR in WeChat',
     'config.claw.qrAlt': 'Codice QR WeChat',
     'config.claw.verifyCodePlaceholder': 'Inserire il codice di verifica mostrato in WeChat',
-    'config.claw.titleTip': "È possibile attivare un solo canale remoto alla volta. Dopo averne associato uno, dissociarlo prima di configurare l'altro.",
     'config.claw.recommended': 'Consigliato',
     'config.claw.running': 'In esecuzione',
     'config.claw.bound': 'Associato',

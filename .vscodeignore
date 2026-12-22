@@ -1,3 +1,8 @@
+# 语音辅助源码与构建脚本（运行时直接使用预编译的 VoiceHelper.app）
+resources/macos-voice-helper/VoiceHelper.swift
+resources/macos-voice-helper/build.sh
+resources/macos-voice-helper/VoiceHelper.entitlements
+
 # 源代码文件（已编译到dist/）
 src/**
 *.ts

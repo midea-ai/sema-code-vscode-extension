@@ -10,12 +10,13 @@ import { transformCommandToPrompt } from '../../utils/prompt';
 import type { InputImageAttachment, FileChangeItem } from 'sema-core/types';
 import { isAttachmentPath } from '../common/viz';
 import { DEFAULT_CUSTOM_RULES, isBuiltinCustomRules } from '../config/default/defaultConfig';
-import { t, getLang, normalizeLang, type Language } from '../common/i18n/core';
+import { t, getLang, normalizeLang, LANGS, type Language } from '../common/i18n/core';
 import { buildPasteInput, type PasteAttachment } from '../common/paste';
 import { savePastedText, removePastedText, readPastedText } from '../../utils/pasteAttachments';
 import { buildVizEmbedHtml } from '../../utils/vizEmbed';
 import { parseReviewCommand } from '../../utils/review';
 import { parseHandoffCommand } from '../../utils/handoff';
+import { MacVoiceInput, VoiceHostEvent } from '../../utils/macosVoiceInput';
 
 const FILE_REFERENCE_QUOTE_REGEX = /[\s。，、；：！？""''「」『』（）《》〈〉【】,;!?]/;
 
@@ -57,6 +58,10 @@ export class ChatWebviewProvider {
     private view?: vscode.WebviewView;
     /** 当前 webview html 的脚本 nonce；可视化 srcdoc iframe 继承 CSP，其脚本要带同一个 nonce 才能跑 */
     private nonce = '';
+    /** macOS 内置语音识别输入（本机 Speech 框架） */
+    private readonly voiceInput: MacVoiceInput;
+    /** 当前语音输入归属的会话 id，防止多 Tab 同时响应语音事件串台 */
+    private activeVoiceSessionId: string | null = null;
 
     constructor(
         private readonly extensionUri: vscode.Uri,
@@ -68,7 +73,13 @@ export class ChatWebviewProvider {
         private readonly context: vscode.ExtensionContext,
         private readonly sessionController: SessionController,
         private readonly onLanguageChange?: (lang: Language) => void
-    ) { }
+    ) {
+        this.voiceInput = new MacVoiceInput(
+            context.extensionPath,
+            context.globalStorageUri.fsPath,
+            (event) => this.handleVoiceEvent(event)
+        );
+    }
 
     private static readonly INPUT_HISTORY_KEY = 'sema.inputHistory';
     /** globalState 键：欢迎页跑马灯最后一次点「不再显示」的内容 id（独立于系统配置，不受恢复默认影响；内容定义见 welcomeTip.ts） */
@@ -76,7 +87,9 @@ export class ChatWebviewProvider {
     private static readonly INPUT_HISTORY_MAX = 50;
 
     public setWebviewView(webviewView: vscode.WebviewView) {
+        this.dispose();
         this.view = webviewView;
+        webviewView.onDidDispose(() => { this.dispose(); });
         const workspaceFolderUris = vscode.workspace.workspaceFolders?.map(f => f.uri) ?? [];
         this.view.webview.options = {
             enableScripts: true,
@@ -91,9 +104,26 @@ export class ChatWebviewProvider {
                 frontendReady: () => this.onFrontendReady(),
                 createSession: () => { void this.sessionController.createSession(msg.mode); },
                 switchSession: () => this.sessionController.switchSession(msg.sessionId),
-                closeSession: () => this.sessionController.closeSession(msg.sessionId),
+                closeSession: () => {
+                    if (msg.sessionId && msg.sessionId === this.activeVoiceSessionId) {
+                        this.voiceInput.stop();
+                    }
+                    this.sessionController.closeSession(msg.sessionId);
+                },
                 // 输入框有草稿：该会话不参与「打开后无变化」的自动回收
                 sessionDraftActivity: () => { if (sid) this.sessionController.markSessionDraft(sid); },
+                // 语音输入（仅 macOS）：宿主拉起系统 Speech 辅助进程，流式回传识别文本
+                voiceStart: () => {
+                    // 非 macOS 前端本就不展示入口，这里再兜底忽略，避免误弹「仅支持 macOS」提示
+                    if (!this.voiceInput.isSupported()) return;
+                    this.activeVoiceSessionId = sid ?? null;
+                    void this.voiceInput.start(LANGS[getLang()].dateLocale);
+                },
+                voiceStop: () => {
+                    if (!sid || !this.activeVoiceSessionId || sid === this.activeVoiceSessionId) {
+                        this.voiceInput.stop();
+                    }
+                },
                 webviewSessionReady: () => this.sessionController.getSessionWrapper(msg.sessionId)?.sendInitialState(),
 
                 // ── 会话级交互 ──
@@ -169,6 +199,74 @@ export class ChatWebviewProvider {
         this.view?.webview.postMessage(message);
     }
 
+    public dispose(): void {
+        this.activeVoiceSessionId = null;
+        this.voiceInput.dispose();
+    }
+
+    private handleVoiceEvent(event: VoiceHostEvent): void {
+        const sessionId = this.activeVoiceSessionId ?? undefined;
+        if (event.type === 'state') {
+            this.postMessage({ type: 'voiceState', sessionId, state: event.state });
+            if (event.state === 'idle') this.activeVoiceSessionId = null;
+        } else if (event.type === 'partial') {
+            this.postMessage({ type: 'voicePartial', sessionId, text: event.text });
+        } else if (event.type === 'level') {
+            this.postMessage({ type: 'voiceLevel', sessionId, value: event.value });
+        } else if (event.type === 'final') {
+            this.postMessage({ type: 'voiceFinal', sessionId, text: event.text });
+        } else if (event.type === 'error') {
+            const message = this.voiceErrorMessage(event.code, event.message);
+            this.postMessage({ type: 'voiceError', sessionId, code: event.code, message });
+            const settingsUrl = this.voiceSettingsUrl(event.code);
+            if (settingsUrl) {
+                const action = t('chat.input.voiceOpenSettings');
+                void vscode.window.showWarningMessage(message, action).then((choice) => {
+                    if (choice === action) {
+                        void vscode.env.openExternal(vscode.Uri.parse(settingsUrl));
+                    }
+                });
+            } else {
+                void vscode.window.showWarningMessage(message);
+            }
+        }
+    }
+
+    private voiceSettingsUrl(code: string): string | null {
+        switch (code) {
+            case 'dictation_disabled':
+            case 'on_device_unavailable':
+                return 'x-apple.systempreferences:com.apple.Keyboard-Settings.extension';
+            case 'mic_denied':
+                return 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone';
+            case 'speech_denied':
+                return 'x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition';
+            default:
+                return null;
+        }
+    }
+
+    private voiceErrorMessage(code: string, detail: string): string {
+        switch (code) {
+            case 'unsupported':
+                return 'Voice input is only supported on macOS';
+            case 'mic_denied':
+                return t('chat.input.voiceMicDenied');
+            case 'speech_denied':
+                return t('chat.input.voiceSpeechDenied');
+            case 'on_device_unavailable':
+                return t('chat.input.voiceOnDeviceUnavailable');
+            case 'locale_unavailable':
+                return t('chat.input.voiceLocaleUnavailable');
+            case 'dictation_disabled':
+                return t('chat.input.voiceDictationDisabled');
+            case 'helper_prepare_failed':
+                return `Failed to prepare voice helper: ${detail || t('common.unknownError')}`;
+            default:
+                return `Voice recognition failed: ${detail || code}`;
+        }
+    }
+
     public isViewResolved(): boolean {
         return !!this.view;
     }
@@ -191,6 +289,7 @@ export class ChatWebviewProvider {
             type: 'envInfo',
             homeDir: os.homedir(),
             platform: process.platform,
+            voiceSupported: this.voiceInput.isSupported(),
         });
         // 模型未配置横幅不在此一次性判断：前端按 updateModelInfo / modelUpdate 的模型列表实时派生
         await this.sessionController.createSession();

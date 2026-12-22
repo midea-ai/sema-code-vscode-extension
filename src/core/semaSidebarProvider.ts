@@ -1009,6 +1009,7 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
             clearTimeout(timer);
         }
         this.fileChangeTimers.clear();
+        this.chatWebviewProvider.dispose();
         this.fileStateDiffManager.dispose();
         for (const unwire of this.petUnwires.values()) unwire();
         this.petUnwires.clear();

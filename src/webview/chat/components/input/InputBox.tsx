@@ -12,7 +12,8 @@ import { FILE_REF_RE } from '../../utils/fileRefDisplay';
 import {
     SendIcon,
     StopIcon,
-    ChevronDownIcon
+    ChevronDownIcon,
+    MicIcon
 } from '../ui/IconButton';
 
 import { useInputHistory } from './hooks/useInputHistory';
@@ -24,8 +25,10 @@ import { useShortcutPanel } from './hooks/useShortcutPanel';
 import { useAgentModeMenu } from './hooks/useAgentModeMenu';
 import { usePermissionLevelMenu } from './hooks/usePermissionLevelMenu';
 import { useReviewPicker } from './hooks/useReviewPicker';
+import { useVoiceInput } from './hooks/useVoiceInput';
 
 import TokenProgress from './components/TokenProgress';
+import VoiceWaveform from './components/VoiceWaveform';
 import FilePicker from './components/FilePicker';
 import ModelMenu from './components/ModelMenu';
 import ShortcutPanel from './components/ShortcutPanel';
@@ -97,6 +100,8 @@ interface InputBoxProps {
     onPermissionLevelChange: (level: PermissionLevel) => void;
     /** 用户输入预测（core input:predict）；输入框为空时以幽灵文本提示，Tab 采纳 */
     prediction?: string;
+    /** 宿主是否支持语音输入（由 envInfo 下发） */
+    voiceSupported?: boolean;
 }
 
 const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
@@ -115,7 +120,8 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
     onAgentModeChange,
     permissionLevel,
     onPermissionLevelChange,
-    prediction
+    prediction,
+    voiceSupported = false
 }, ref) => {
     const t = useT();
     const [inputValue, setInputValue] = useState<string>('');
@@ -172,6 +178,7 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
         // 回填输入框（如 Fork 后回填原输入），复用 completeShortcut/restoreFromHistory 的写入模式。
         // 文本里的 `@路径` 按正则重建 mention（不做存在性校验），让回填内容也显示为芯片
         setText: (text: string, attachments?: ImageAttachment[], pastes?: PasteAttachment[]) => {
+            voice.stopOnManualEdit();
             const el = inputBoxRef.current;
             if (!el) return;
             const ms = mentionsFromText(text);
@@ -189,6 +196,7 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
         // 输入撤销回填：输入框为空直接填；已有内容时撤销的文字插在前面并换行，图片与粘贴排在已有之前。
         // 已有内容连同它的 mention 原样保留；落一帧撤销历史，Ctrl+Z 可退回回填前
         prependText: (text: string, attachments?: ImageAttachment[], pastes?: PasteAttachment[]) => {
+            voice.stopOnManualEdit();
             const el = inputBoxRef.current;
             if (!el) return;
             if (text) {
@@ -344,6 +352,7 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
 
     // 撤销/重做：整帧重建 DOM + 回填 React 状态，保证两者一致
     const applySnapshot = (snap: EditorSnapshot) => {
+        voice.stopOnManualEdit();
         const el = inputBoxRef.current; if (!el) return;
         renderEditorContent(el, snap.text, snap.mentions);
         setInputValue(snap.text);
@@ -357,6 +366,18 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
     // 是否运行在 JetBrains JCEF 中（由 jb-index.tsx 在入口置位；VSCode 下恒为 undefined）。
     // 下面所有 IME/输入相关的 JB 兜底逻辑都用它隔离，确保 VSCode 走与改动前逐字节等价的老路径。
     const IS_JB = !!(window as any).__SEMA_JB__;
+    // JB 不支持语音输入，直接视为不可用（即使宿主误下发 voiceSupported 也不展示）
+    const voiceEnabled = !!voiceSupported && !IS_JB;
+
+    const voice = useVoiceInput({
+        vscode,
+        enabled: voiceEnabled,
+        disabled,
+        inputBoxRef,
+        setInputValue,
+        setMentions,
+        commitHistory
+    });
 
     // JCEF 下 compositionend 可能不触发，会让 composingRef 卡死（回车变换行、发送读到空内容）。
     // 统一以原生事件的实时合成态为准：InputEvent/KeyboardEvent 的 isComposing，或 IME 处理中的 keyCode 229。
@@ -364,6 +385,7 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
         !!e?.nativeEvent && (e.nativeEvent.isComposing === true || e.nativeEvent.keyCode === 229);
 
     const handleEditorInput: React.FormEventHandler<HTMLDivElement> = (e) => {
+        voice.stopOnManualEdit();
         if (!IS_JB) {
             // VSCode：保持改动前的原始逻辑，零变化。
             if (composingRef.current) return;
@@ -412,6 +434,7 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
     };
 
     const handlePaste: React.ClipboardEventHandler<HTMLDivElement> = async (e) => {
+        voice.stopOnManualEdit();
         // 先记下选区区间：粘贴要用「新内容替换选中内容」，而 preventDefault 接管后浏览器
         // 不会自己删选区；且后续分支里有 await（读系统剪贴板 / 后端搜索），await 之后 DOM
         // 选区已丢失，所以必须在任何异步操作前把区间存下来。
@@ -813,6 +836,9 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
         // 纯图片 / 纯粘贴附件无文字也允许发送（core 接受 text 为空）
         if ((!trimmed && attachments.length === 0 && pastes.length === 0) || disabled) return;
 
+        // 发送时结束仍在进行的语音输入，避免后续识别结果写回已清空的输入框
+        voice.stopAndCommit(true);
+
         const files = filesFromMentions(mentions);
         // 图片/粘贴附件不进输入历史（base64 太大；粘贴文件会被退场清理）
         recordHistory(text, files, mentions);
@@ -1020,6 +1046,13 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
             (e.key === 'Escape' && (isGenerating || showBashPermission))) {
             e.preventDefault();
             handleStop();
+            return;
+        }
+
+        // 语音输入中按 Escape 快速停止录音
+        if (voiceEnabled && e.key === 'Escape' && voice.isActive) {
+            e.preventDefault();
+            voice.stop();
             return;
         }
 
@@ -1281,6 +1314,9 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
                 </div>
 
                 <div className="input-bottom-row">
+                {voiceEnabled && voice.isActive ? (
+                    <VoiceWaveform />
+                ) : (
                 <div className="bottom-left-container">
                     <div className="agent-mode-container">
                         <Tooltip content={disabled || agentModeMenu.showAgentModeMenu ? '' : t(agentModeLocked ? 'chat.input.agentModeLocked' : 'chat.input.switchAgentMode')}>
@@ -1356,9 +1392,38 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
                         />
                     </div>
                 </div>
+                )}
 
                 <div className="input-actions">
-                    <TokenProgress tokenInfo={tokenInfo} />
+                    {!(voiceEnabled && voice.isActive) && <TokenProgress tokenInfo={tokenInfo} />}
+
+                    {voiceEnabled && (voice.isActive ? (
+                        <Tooltip content={disabled ? '' : (voice.status === 'preparing' ? t('common.loading') : t('chat.input.voiceStop'))}>
+                            <button
+                                className="voice-stop-btn"
+                                onClick={voice.stop}
+                                onMouseDown={(e) => e.preventDefault()}
+                                disabled={disabled || voice.status === 'stopping'}
+                                tabIndex={-1}
+                                aria-label={t('chat.input.voiceStop')}
+                            >
+                                <StopIcon />
+                            </button>
+                        </Tooltip>
+                    ) : (
+                        <Tooltip content={disabled ? '' : t('chat.input.voiceStart')}>
+                            <button
+                                className="voice-btn"
+                                onClick={voice.toggle}
+                                onMouseDown={(e) => e.preventDefault()}
+                                disabled={disabled}
+                                tabIndex={-1}
+                                aria-label={t('chat.input.voiceStart')}
+                            >
+                                <MicIcon />
+                            </button>
+                        </Tooltip>
+                    ))}
 
                     <Tooltip content={(canSend || isGenerating) ?
                         (canSend ? t('chat.input.send') : t('chat.input.interrupt')) : ''}>
