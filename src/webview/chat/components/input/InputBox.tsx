@@ -345,22 +345,9 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
         return { text, mentions: ms, caret: cursorPos };
     };
 
-    // 把一帧快照落入撤销栈；仅在真正由用户输入/操作驱动的路径调用
-    const commitHistory = (snap: EditorSnapshot | null, kind: 'type' | 'op') => {
+    // 直接向撤销栈写入一帧（供 useVoiceInput 提交听写结果用，避免触发 stopOnManualEdit 递归）
+    const commitEditorHistory = (snap: EditorSnapshot | null, kind: 'type' | 'op') => {
         if (snap) editorHistory.commit(snap, kind);
-    };
-
-    // 撤销/重做：整帧重建 DOM + 回填 React 状态，保证两者一致
-    const applySnapshot = (snap: EditorSnapshot) => {
-        voice.stopOnManualEdit();
-        const el = inputBoxRef.current; if (!el) return;
-        renderEditorContent(el, snap.text, snap.mentions);
-        setInputValue(snap.text);
-        setMentions(snap.mentions);
-        setCaretOffset(el, snap.caret);
-        el.focus();
-        // 刷新 @/命令面板等派生状态；此路径不再 commit，不污染撤销栈
-        syncFromDom(snap.caret);
     };
 
     // 是否运行在 JetBrains JCEF 中（由 jb-index.tsx 在入口置位；VSCode 下恒为 undefined）。
@@ -376,8 +363,29 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
         inputBoxRef,
         setInputValue,
         setMentions,
-        commitHistory
+        commitHistory: commitEditorHistory
     });
+
+    // 把一帧快照落入撤销栈；所有非语音的用户输入/程序化编辑均经此落帧，
+    // 若此时仍在听写则先提交听写快照并结束录音，防止旧语音快照覆盖此次改动或一次撤销抹掉整段听写。
+    const commitHistory = (snap: EditorSnapshot | null, kind: 'type' | 'op') => {
+        if (!snap) return;
+        voice.stopOnManualEdit();
+        editorHistory.commit(snap, kind);
+    };
+
+    // 撤销/重做：整帧重建 DOM + 回填 React 状态，保证两者一致
+    const applySnapshot = (snap: EditorSnapshot) => {
+        voice.stopOnManualEdit();
+        const el = inputBoxRef.current; if (!el) return;
+        renderEditorContent(el, snap.text, snap.mentions);
+        setInputValue(snap.text);
+        setMentions(snap.mentions);
+        setCaretOffset(el, snap.caret);
+        el.focus();
+        // 刷新 @/命令面板等派生状态；此路径不再 commit，不污染撤销栈
+        syncFromDom(snap.caret);
+    };
 
     // JCEF 下 compositionend 可能不触发，会让 composingRef 卡死（回车变换行、发送读到空内容）。
     // 统一以原生事件的实时合成态为准：InputEvent/KeyboardEvent 的 isComposing，或 IME 处理中的 keyCode 229。
@@ -416,6 +424,7 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
     };
 
     const handleCompositionStart = () => {
+        voice.stopOnManualEdit();
         composingRef.current = true;
         setComposing(true);
     };
@@ -809,6 +818,7 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
     };
 
     const clearEditor = () => {
+        voice.stopOnManualEdit();
         const el = inputBoxRef.current;
         if (el) el.innerHTML = '';
         setInputValue('');
@@ -896,6 +906,8 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
             if (composingRef.current) return;
             e.preventDefault();
             e.stopPropagation();
+            // 听写中直接撤销：先提交当前已识别文本并结束录音，使本次撤销能精准退回听写前状态
+            voice.stopOnManualEdit();
             const snap = editorHistory.undo();
             if (snap) applySnapshot(snap);
             return;
@@ -907,6 +919,7 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
             if (composingRef.current) return;
             e.preventDefault();
             e.stopPropagation();
+            voice.stopOnManualEdit();
             const snap = editorHistory.redo();
             if (snap) applySnapshot(snap);
             return;
@@ -1042,17 +1055,17 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
             }
         }
 
+        // 语音输入中按 Escape 优先停止录音，避免在生成期间听写下一条消息时误中断正在运行的智能体
+        if (voiceEnabled && e.key === 'Escape' && voice.isActive) {
+            e.preventDefault();
+            voice.stop();
+            return;
+        }
+
         if ((e.key === 'c' && e.ctrlKey && (isGenerating || showBashPermission)) ||
             (e.key === 'Escape' && (isGenerating || showBashPermission))) {
             e.preventDefault();
             handleStop();
-            return;
-        }
-
-        // 语音输入中按 Escape 快速停止录音
-        if (voiceEnabled && e.key === 'Escape' && voice.isActive) {
-            e.preventDefault();
-            voice.stop();
             return;
         }
 
@@ -1315,7 +1328,7 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
 
                 <div className="input-bottom-row">
                 {voiceEnabled && voice.isActive ? (
-                    <VoiceWaveform />
+                    <VoiceWaveform runId={voice.runId} />
                 ) : (
                 <div className="bottom-left-container">
                     <div className="agent-mode-container">

@@ -60,8 +60,10 @@ export class ChatWebviewProvider {
     private nonce = '';
     /** macOS 内置语音识别输入（本机 Speech 框架） */
     private readonly voiceInput: MacVoiceInput;
-    /** 当前语音输入归属的会话 id，防止多 Tab 同时响应语音事件串台 */
-    private activeVoiceSessionId: string | null = null;
+    /** 当前语音输入归属的会话 id 与单次录音标识，防止多 Tab 或连续录音事件串台 */
+    private activeVoice: { sessionId?: string; runId?: string } | null = null;
+    /** 绑定到当前 WebviewView 的事件监听，销毁或重建视图时统一释放 */
+    private viewDisposables: vscode.Disposable[] = [];
 
     constructor(
         private readonly extensionUri: vscode.Uri,
@@ -89,7 +91,15 @@ export class ChatWebviewProvider {
     public setWebviewView(webviewView: vscode.WebviewView) {
         this.dispose();
         this.view = webviewView;
-        webviewView.onDidDispose(() => { this.dispose(); });
+        this.viewDisposables.push(
+            webviewView.onDidDispose(() => { this.dispose(); }),
+            // retainContextWhenHidden: true 下侧边栏隐藏或切到其他活动栏视图不会销毁 webview，需显式停止录音
+            webviewView.onDidChangeVisibility(() => {
+                if (!webviewView.visible) {
+                    this.voiceInput.stop();
+                }
+            })
+        );
         const workspaceFolderUris = vscode.workspace.workspaceFolders?.map(f => f.uri) ?? [];
         this.view.webview.options = {
             enableScripts: true,
@@ -97,7 +107,7 @@ export class ChatWebviewProvider {
         };
         this.view.webview.html = this.getHtmlContent(this.view.webview);
 
-        this.view.webview.onDidReceiveMessage(async (msg) => {
+        this.viewDisposables.push(this.view.webview.onDidReceiveMessage(async (msg) => {
             const sid: string | undefined = msg.sessionId;
             const handlers: Record<string, () => Promise<void> | void> = {
                 // ── 会话生命周期 ──
@@ -105,23 +115,29 @@ export class ChatWebviewProvider {
                 createSession: () => { void this.sessionController.createSession(msg.mode); },
                 switchSession: () => this.sessionController.switchSession(msg.sessionId),
                 closeSession: () => {
-                    if (msg.sessionId && msg.sessionId === this.activeVoiceSessionId) {
+                    if (msg.sessionId && msg.sessionId === this.activeVoice?.sessionId) {
                         this.voiceInput.stop();
                     }
                     this.sessionController.closeSession(msg.sessionId);
                 },
                 // 输入框有草稿：该会话不参与「打开后无变化」的自动回收
                 sessionDraftActivity: () => { if (sid) this.sessionController.markSessionDraft(sid); },
-                // 语音输入（仅 macOS）：宿主拉起系统 Speech 辅助进程，流式回传识别文本
+                // 语音输入（仅本地 macOS 桌面宿主）：宿主拉起系统 Speech 辅助进程，流式回传识别文本
                 voiceStart: () => {
-                    // 非 macOS 前端本就不展示入口，这里再兜底忽略，避免误弹「仅支持 macOS」提示
-                    if (!this.voiceInput.isSupported()) return;
-                    this.activeVoiceSessionId = sid ?? null;
-                    void this.voiceInput.start(LANGS[getLang()].dateLocale);
+                    const runId = typeof msg.runId === 'string' && msg.runId ? msg.runId : crypto.randomUUID();
+                    // 非支持环境前端本就不展示入口，这里再兜底复位，避免误弹提示或按钮卡住
+                    if (!this.voiceInput.isSupported()) {
+                        this.postMessage({ type: 'voiceState', sessionId: sid, runId, state: 'idle' });
+                        return;
+                    }
+                    this.activeVoice = { sessionId: sid, runId };
+                    void this.voiceInput.start(LANGS[getLang()].dateLocale, runId);
                 },
                 voiceStop: () => {
-                    if (!sid || !this.activeVoiceSessionId || sid === this.activeVoiceSessionId) {
-                        this.voiceInput.stop();
+                    const runId = typeof msg.runId === 'string' && msg.runId ? msg.runId : undefined;
+                    if (runId && this.activeVoice?.runId && runId !== this.activeVoice.runId) return;
+                    if (!sid || !this.activeVoice?.sessionId || sid === this.activeVoice.sessionId) {
+                        this.voiceInput.stop(runId);
                     }
                 },
                 webviewSessionReady: () => this.sessionController.getSessionWrapper(msg.sessionId)?.sendInitialState(),
@@ -192,7 +208,7 @@ export class ChatWebviewProvider {
                 copyVizText: () => { if (typeof msg.text === 'string' && msg.text) void vscode.env.clipboard.writeText(msg.text); },
             };
             await handlers[msg.type]?.();
-        });
+        }));
     }
 
     public postMessage(message: any): void {
@@ -200,24 +216,30 @@ export class ChatWebviewProvider {
     }
 
     public dispose(): void {
-        this.activeVoiceSessionId = null;
+        while (this.viewDisposables.length) {
+            try { this.viewDisposables.pop()?.dispose(); } catch { /* ignore */ }
+        }
+        this.activeVoice = null;
         this.voiceInput.dispose();
     }
 
     private handleVoiceEvent(event: VoiceHostEvent): void {
-        const sessionId = this.activeVoiceSessionId ?? undefined;
+        const runId = event.runId ?? this.activeVoice?.runId;
+        const sessionId = this.activeVoice?.sessionId;
         if (event.type === 'state') {
-            this.postMessage({ type: 'voiceState', sessionId, state: event.state });
-            if (event.state === 'idle') this.activeVoiceSessionId = null;
+            this.postMessage({ type: 'voiceState', sessionId, runId, state: event.state });
+            if (event.state === 'idle' && (!runId || this.activeVoice?.runId === runId)) {
+                this.activeVoice = null;
+            }
         } else if (event.type === 'partial') {
-            this.postMessage({ type: 'voicePartial', sessionId, text: event.text });
+            this.postMessage({ type: 'voicePartial', sessionId, runId, text: event.text });
         } else if (event.type === 'level') {
-            this.postMessage({ type: 'voiceLevel', sessionId, value: event.value });
+            this.postMessage({ type: 'voiceLevel', sessionId, runId, value: event.value });
         } else if (event.type === 'final') {
-            this.postMessage({ type: 'voiceFinal', sessionId, text: event.text });
+            this.postMessage({ type: 'voiceFinal', sessionId, runId, text: event.text });
         } else if (event.type === 'error') {
             const message = this.voiceErrorMessage(event.code, event.message);
-            this.postMessage({ type: 'voiceError', sessionId, code: event.code, message });
+            this.postMessage({ type: 'voiceError', sessionId, runId, code: event.code, message });
             const settingsUrl = this.voiceSettingsUrl(event.code);
             if (settingsUrl) {
                 const action = t('chat.input.voiceOpenSettings');

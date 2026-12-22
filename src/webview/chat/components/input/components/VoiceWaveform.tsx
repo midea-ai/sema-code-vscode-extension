@@ -37,14 +37,20 @@ function addRoundedBar(ctx: CanvasRenderingContext2D, x: number, y: number, barH
     ctx.closePath();
 }
 
+interface VoiceWaveformProps {
+    runId?: string | null;
+}
+
 /**
  * 语音输入中的声波：按固定时间片在最右侧生成一根高度锁定的细条，
  * 整排细条以恒定速度做连续亚像素向左平移，静音时退化为圆点队列。
  */
-const VoiceWaveform: React.FC = () => {
+const VoiceWaveform: React.FC<VoiceWaveformProps> = ({ runId }) => {
     const sessionId = useContext(SessionContext);
     const sessionIdRef = useRef(sessionId);
     sessionIdRef.current = sessionId;
+    const runIdRef = useRef(runId);
+    runIdRef.current = runId;
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const bucketRef = useRef<LevelBucket>({
         peak: 0,
@@ -58,6 +64,7 @@ const VoiceWaveform: React.FC = () => {
             const msg = event.data;
             if (!msg || msg.type !== 'voiceLevel' || typeof msg.value !== 'number') return;
             if (msg.sessionId && sessionIdRef.current && msg.sessionId !== sessionIdRef.current) return;
+            if (runIdRef.current && msg.runId !== runIdRef.current) return;
             const value = Math.max(0, Math.min(1, msg.value));
             const bucket = bucketRef.current;
             if (value > bucket.peak) bucket.peak = value;

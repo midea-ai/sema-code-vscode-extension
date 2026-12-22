@@ -5,18 +5,20 @@ import * as os from 'os';
 import * as path from 'path';
 import * as readline from 'readline';
 import { spawn } from 'child_process';
+import * as vscode from 'vscode';
 
 /** 宿主侧语音输入事件，转发给 webview 或用于提示 */
 export type VoiceHostEvent =
-    | { type: 'state'; state: 'preparing' | 'listening' | 'idle' }
-    | { type: 'partial'; text: string }
-    | { type: 'level'; value: number }
-    | { type: 'final'; text: string }
-    | { type: 'error'; code: string; message: string };
+    | { type: 'state'; runId?: string; state: 'preparing' | 'listening' | 'idle' }
+    | { type: 'partial'; runId?: string; text: string }
+    | { type: 'level'; runId?: string; value: number }
+    | { type: 'final'; runId?: string; text: string }
+    | { type: 'error'; runId?: string; code: string; message: string };
 
 type SessionPhase = 'preparing' | 'connecting' | 'listening' | 'stopping' | 'closed';
 
 interface ActiveSession {
+    runId?: string;
     phase: SessionPhase;
     server?: net.Server;
     socketPath?: string;
@@ -49,12 +51,15 @@ export class MacVoiceInput {
     ) { }
 
     public isSupported(): boolean {
-        return process.platform === 'darwin';
+        // 仅允许本地 macOS 桌面扩展宿主：排除 Remote-SSH 连远程 Mac 或 VS Code Web
+        return process.platform === 'darwin'
+            && !vscode.env.remoteName
+            && vscode.env.uiKind === vscode.UIKind.Desktop;
     }
 
-    public async start(locale: string): Promise<void> {
+    public async start(locale: string, runId?: string): Promise<void> {
         if (!this.isSupported()) {
-            this.emit({ type: 'error', code: 'unsupported', message: 'Voice input is only supported on macOS' });
+            this.emit({ type: 'error', runId, code: 'unsupported', message: 'Voice input is only supported on local macOS desktop' });
             return;
         }
         // 新会话开始前直接结束旧会话（旧会话回调用 active 身份比对丢弃）
@@ -63,12 +68,13 @@ export class MacVoiceInput {
             this.active = null;
         }
         const session: ActiveSession = {
+            runId,
             phase: 'preparing',
             errorEmitted: false,
             done: false
         };
         this.active = session;
-        this.emit({ type: 'state', state: 'preparing' });
+        this.emit({ type: 'state', runId: session.runId, state: 'preparing' });
 
         let appPath: string;
         try {
@@ -133,9 +139,10 @@ export class MacVoiceInput {
         }
     }
 
-    public stop(): void {
+    public stop(runId?: string): void {
         const session = this.active;
         if (!session || session.phase === 'closed') return;
+        if (runId && session.runId && session.runId !== runId) return;
         session.phase = 'stopping';
         if (!session.socket) {
             if (!session.server) {
@@ -168,6 +175,15 @@ export class MacVoiceInput {
         }
         const rl = readline.createInterface({ input: socket });
         session.rl = rl;
+        const onError = (error: Error) => {
+            if (this.active !== session) return;
+            if (session.phase !== 'stopping') {
+                this.emitError(session, 'helper_failed', error.message);
+            }
+            this.finishSession(session);
+        };
+        // readline 会把 socket 的 error 转发到 rl，必须挂监听避免抛未捕获异常
+        rl.on('error', onError);
         rl.on('line', (line) => {
             if (this.active !== session) return;
             let msg: any;
@@ -183,7 +199,7 @@ export class MacVoiceInput {
                     break;
                 case 'status':
                     if (msg.stage === 'permissions' && session.phase !== 'stopping') {
-                        this.emit({ type: 'state', state: 'preparing' });
+                        this.emit({ type: 'state', runId: session.runId, state: 'preparing' });
                     }
                     break;
                 case 'listening':
@@ -191,19 +207,19 @@ export class MacVoiceInput {
                         this.sendStop(session);
                     } else {
                         session.phase = 'listening';
-                        this.emit({ type: 'state', state: 'listening' });
+                        this.emit({ type: 'state', runId: session.runId, state: 'listening' });
                     }
                     break;
                 case 'partial':
-                    if (typeof msg.text === 'string') this.emit({ type: 'partial', text: msg.text });
+                    if (typeof msg.text === 'string') this.emit({ type: 'partial', runId: session.runId, text: msg.text });
                     break;
                 case 'level':
                     if (typeof msg.value === 'number' && Number.isFinite(msg.value)) {
-                        this.emit({ type: 'level', value: Math.max(0, Math.min(1, msg.value)) });
+                        this.emit({ type: 'level', runId: session.runId, value: Math.max(0, Math.min(1, msg.value)) });
                     }
                     break;
                 case 'final':
-                    if (typeof msg.text === 'string') this.emit({ type: 'final', text: msg.text });
+                    if (typeof msg.text === 'string') this.emit({ type: 'final', runId: session.runId, text: msg.text });
                     break;
                 case 'error':
                     this.emitError(session, String(msg.code || 'failed'), String(msg.message || ''));
@@ -221,13 +237,7 @@ export class MacVoiceInput {
             this.finishSession(session);
         };
         socket.on('close', onGone);
-        socket.on('error', (error) => {
-            if (this.active !== session) return;
-            if (session.phase !== 'stopping') {
-                this.emitError(session, 'helper_failed', error.message);
-            }
-            this.finishSession(session);
-        });
+        socket.on('error', onError);
         if (session.phase === 'stopping') this.sendStop(session);
     }
 
@@ -270,8 +280,11 @@ export class MacVoiceInput {
             clearTimeout(session.connectTimer);
             session.connectTimer = undefined;
         }
-        session.rl?.close();
-        session.rl = undefined;
+        if (session.rl) {
+            session.rl.removeAllListeners();
+            try { session.rl.close(); } catch { /* ignore */ }
+            session.rl = undefined;
+        }
         if (session.socket) {
             session.socket.removeAllListeners();
             try { session.socket.destroy(); } catch { /* ignore */ }
@@ -291,12 +304,12 @@ export class MacVoiceInput {
         if (this.active !== session) return;
         this.active = null;
         this.cleanupSession(session);
-        this.emit({ type: 'state', state: 'idle' });
+        this.emit({ type: 'state', runId: session.runId, state: 'idle' });
     }
 
     private emitError(session: ActiveSession, code: string, message: string): void {
         session.errorEmitted = true;
-        this.emit({ type: 'error', code, message });
+        this.emit({ type: 'error', runId: session.runId, code, message });
     }
 
     private prepareApp(): string {

@@ -54,6 +54,11 @@ export function useVoiceInput({
     const [status, setStatus] = useState<VoiceStatus>('idle');
     const statusRef = useRef<VoiceStatus>('idle');
     const sessionRef = useRef<VoiceSession | null>(null);
+    /** 单次录音的唯一标识，用于过滤同标签页内上一轮录音迟到的事件 */
+    const activeRunIdRef = useRef<string | null>(null);
+    const runSeqRef = useRef<number>(0);
+    const activeRef = useRef<boolean>(active);
+    activeRef.current = active;
 
     // 始终保持最新回调引用，避免 message 监听器闭包陈旧
     const latestRef = useRef({ vscode, sessionId, setInputValue, setMentions, commitHistory });
@@ -87,7 +92,7 @@ export function useVoiceInput({
         session.lastCaret = caret;
     };
 
-    const commitVoiceSession = () => {
+    const commitVoiceSession = (focusEditor = true) => {
         const session = sessionRef.current;
         if (!session) return;
         sessionRef.current = null;
@@ -97,28 +102,35 @@ export function useVoiceInput({
                 'op'
             );
         }
-        inputBoxRef.current?.focus();
+        if (focusEditor && activeRef.current) {
+            inputBoxRef.current?.focus();
+        }
     };
 
     /** 结束语音输入并把已识别内容落入撤销栈（用于发送、禁用、切 Tab、宿主结束/报错） */
     const stopAndCommit = (notifyHost: boolean) => {
+        const runId = activeRunIdRef.current;
         if (notifyHost && statusRef.current !== 'idle') {
-            latestRef.current.vscode.postMessage({ type: 'voiceStop' });
+            latestRef.current.vscode.postMessage({ type: 'voiceStop', runId });
         }
+        activeRunIdRef.current = null;
         if (sessionRef.current) {
-            if (sessionRef.current.inserted) commitVoiceSession();
+            if (sessionRef.current.inserted) commitVoiceSession(true);
             else sessionRef.current = null;
         }
         updateStatus('idle');
     };
 
-    /** 用户在录音途中手动编辑/粘贴/撤销/回填时立刻终止当前语音段，防止旧快照覆盖手改内容 */
+    /** 用户在录音途中手动编辑/粘贴/撤销/回填/程序化改写时立刻终止当前语音段：
+     *  先把最后一次识别出的文本作为独立操作落入撤销栈，避免撤销手改时整段听写一起丢失 */
     const stopOnManualEdit = () => {
         if (statusRef.current === 'idle' && !sessionRef.current) return;
+        const runId = activeRunIdRef.current;
         if (statusRef.current !== 'idle') {
-            latestRef.current.vscode.postMessage({ type: 'voiceStop' });
+            latestRef.current.vscode.postMessage({ type: 'voiceStop', runId });
         }
-        sessionRef.current = null;
+        activeRunIdRef.current = null;
+        commitVoiceSession(false);
         updateStatus('idle');
     };
 
@@ -152,12 +164,14 @@ export function useVoiceInput({
         if (!enabled || disabled) return;
         const cur = statusRef.current;
         if (cur === 'idle') {
+            const runId = `${latestRef.current.sessionId || 'voice'}-${Date.now()}-${++runSeqRef.current}`;
+            activeRunIdRef.current = runId;
             beginSession();
             updateStatus('preparing');
-            latestRef.current.vscode.postMessage({ type: 'voiceStart' });
+            latestRef.current.vscode.postMessage({ type: 'voiceStart', runId });
         } else if (cur === 'preparing' || cur === 'listening') {
             updateStatus('stopping');
-            latestRef.current.vscode.postMessage({ type: 'voiceStop' });
+            latestRef.current.vscode.postMessage({ type: 'voiceStop', runId: activeRunIdRef.current });
         }
     };
 
@@ -165,7 +179,7 @@ export function useVoiceInput({
         const cur = statusRef.current;
         if (cur === 'preparing' || cur === 'listening') {
             updateStatus('stopping');
-            latestRef.current.vscode.postMessage({ type: 'voiceStop' });
+            latestRef.current.vscode.postMessage({ type: 'voiceStop', runId: activeRunIdRef.current });
         }
     };
 
@@ -174,8 +188,21 @@ export function useVoiceInput({
         const onMessage = (event: MessageEvent) => {
             const msg = event.data;
             if (!msg || typeof msg !== 'object') return;
+            if (
+                msg.type !== 'voiceState' &&
+                msg.type !== 'voicePartial' &&
+                msg.type !== 'voiceFinal' &&
+                msg.type !== 'voiceError'
+            ) {
+                return;
+            }
             // 多会话常驻挂载时只处理归属本会话的事件，防止非激活 Tab 按钮状态串台
             if (msg.sessionId && latestRef.current.sessionId && msg.sessionId !== latestRef.current.sessionId) {
+                return;
+            }
+            // 忽略已被取代或已提前结束录音的迟到事件，避免覆盖新录音快照或误把 UI 置回空闲
+            const currentRunId = activeRunIdRef.current;
+            if (!currentRunId || msg.runId !== currentRunId) {
                 return;
             }
             if (msg.type === 'voiceState') {
@@ -198,8 +225,9 @@ export function useVoiceInput({
                     if (finalText) {
                         applyVoiceText(finalText);
                     }
-                    commitVoiceSession();
+                    commitVoiceSession(true);
                 }
+                activeRunIdRef.current = null;
                 updateStatus('idle');
             } else if (msg.type === 'voiceError') {
                 // 错误提示由宿主弹窗展示；保留已插入的识别文本并落帧
@@ -222,13 +250,14 @@ export function useVoiceInput({
     useEffect(() => () => {
         if (!enabled) return;
         if (statusRef.current !== 'idle') {
-            latestRef.current.vscode.postMessage({ type: 'voiceStop' });
+            latestRef.current.vscode.postMessage({ type: 'voiceStop', runId: activeRunIdRef.current });
         }
     }, [enabled]);
 
     return {
         status,
         isActive: status !== 'idle',
+        runId: activeRunIdRef.current,
         toggle,
         stop,
         stopAndCommit,
