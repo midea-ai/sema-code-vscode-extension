@@ -34,6 +34,8 @@ interface ActiveSession {
 const STABLE_APP_NAME = 'SemaCodeVoiceHelper.app';
 /** Unix Domain Socket sun_path 在 macOS 上限为 104 字节，留足余量 */
 const MAX_UNIX_SOCKET_PATH = 96;
+/** VoiceHelper.app 的 LSMinimumSystemVersion / minos 均为 macOS 12.0，对应 Darwin 21 */
+const MIN_DARWIN_MAJOR = 21;
 
 /**
  * macOS 语音输入：经 LaunchServices（open -n）以独立 App 拉起原生辅助程序，
@@ -51,15 +53,16 @@ export class MacVoiceInput {
     ) { }
 
     public isSupported(): boolean {
-        // 仅允许本地 macOS 桌面扩展宿主：排除 Remote-SSH 连远程 Mac 或 VS Code Web
+        // 仅允许本地 macOS 12+ 桌面扩展宿主：排除 Remote-SSH、VS Code Web 及低于 VoiceHelper 最低系统版本的旧 macOS
         return process.platform === 'darwin'
+            && parseDarwinMajor() >= MIN_DARWIN_MAJOR
             && !vscode.env.remoteName
             && vscode.env.uiKind === vscode.UIKind.Desktop;
     }
 
     public async start(locale: string, runId?: string): Promise<void> {
         if (!this.isSupported()) {
-            this.emit({ type: 'error', runId, code: 'unsupported', message: 'Voice input is only supported on local macOS desktop' });
+            this.emit({ type: 'error', runId, code: 'unsupported', message: 'Voice input is only supported on local macOS 12+ desktop' });
             return;
         }
         // 新会话开始前直接结束旧会话（旧会话回调用 active 身份比对丢弃）
@@ -340,6 +343,12 @@ export class MacVoiceInput {
         this.preparedAppPath = targetApp;
         return targetApp;
     }
+}
+
+function parseDarwinMajor(release: string = os.release()): number {
+    const first = release.split('.')[0];
+    if (!first || !/^\d+$/.test(first)) return 0;
+    return Number(first);
 }
 
 function buildSocketPath(): string {

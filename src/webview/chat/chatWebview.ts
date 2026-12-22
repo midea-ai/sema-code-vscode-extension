@@ -271,7 +271,7 @@ export class ChatWebviewProvider {
     private voiceErrorMessage(code: string, detail: string): string {
         switch (code) {
             case 'unsupported':
-                return 'Voice input is only supported on macOS';
+                return 'Voice input is only supported on macOS 12+';
             case 'mic_denied':
                 return t('chat.input.voiceMicDenied');
             case 'speech_denied':
