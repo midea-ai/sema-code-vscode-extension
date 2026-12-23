@@ -131,13 +131,20 @@ export class ChatWebviewProvider {
                         return;
                     }
                     this.activeVoice = { sessionId: sid, runId };
-                    void this.voiceInput.start(LANGS[getLang()].dateLocale, runId);
+                    void this.voiceInput.start(runId);
                 },
                 voiceStop: () => {
                     const runId = typeof msg.runId === 'string' && msg.runId ? msg.runId : undefined;
                     if (runId && this.activeVoice?.runId && runId !== this.activeVoice.runId) return;
                     if (!sid || !this.activeVoice?.sessionId || sid === this.activeVoice.sessionId) {
                         this.voiceInput.stop(runId);
+                    }
+                },
+                voiceCancel: () => {
+                    const runId = typeof msg.runId === 'string' && msg.runId ? msg.runId : undefined;
+                    if (runId && this.activeVoice?.runId && runId !== this.activeVoice.runId) return;
+                    if (!sid || !this.activeVoice?.sessionId || sid === this.activeVoice.sessionId) {
+                        this.voiceInput.cancel(runId);
                     }
                 },
                 webviewSessionReady: () => this.sessionController.getSessionWrapper(msg.sessionId)?.sendInitialState(),

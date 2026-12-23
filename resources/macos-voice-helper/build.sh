@@ -25,14 +25,14 @@ mkdir -p "$MODULE_CACHE" "$(dirname "$OUT_BIN")"
 echo "Building arm64 slice..."
 /usr/bin/swiftc -O -target arm64-apple-macos12.0 \
     -module-cache-path "$MODULE_CACHE" \
-    -framework Speech -framework AVFoundation \
+    -framework AppKit -framework Speech -framework AVFoundation \
     -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$PLIST" \
     -o "$TMP_DIR/VoiceHelper-arm64" "$SRC"
 
 echo "Building x86_64 slice..."
 /usr/bin/swiftc -O -target x86_64-apple-macos12.0 \
     -module-cache-path "$MODULE_CACHE" \
-    -framework Speech -framework AVFoundation \
+    -framework AppKit -framework Speech -framework AVFoundation \
     -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$PLIST" \
     -o "$TMP_DIR/VoiceHelper-x86_64" "$SRC"
 

@@ -19,6 +19,10 @@ interface VoiceSession {
     suffix: string;
     /** 归一化到「插入长度为 0」坐标下的既有 mention */
     baseMentions: InputMention[];
+    /** 开始听写前的原始快照，供「取消听写」时仅删除本次听写内容并还原 */
+    initialText: string;
+    initialMentions: InputMention[];
+    initialCaret: number;
     inserted: string;
     lastText: string;
     lastMentions: InputMention[];
@@ -147,32 +151,30 @@ export function useVoiceInput({
             ...mentions.filter(m => m.start + m.length <= start),
             ...mentions.filter(m => m.start >= end).map(m => ({ ...m, start: m.start - end + start }))
         ];
+        const initialCaret = getCaretOffset(el) ?? start;
         sessionRef.current = {
             start,
             prefix: text.slice(0, start),
             suffix: text.slice(end),
             baseMentions,
+            initialText: text,
+            initialMentions: mentions,
+            initialCaret,
             inserted: '',
             lastText: text,
             lastMentions: mentions,
-            lastCaret: getCaretOffset(el) ?? start
+            lastCaret: initialCaret
         };
         el.focus();
     };
 
-    const toggle = () => {
-        if (!enabled || disabled) return;
-        const cur = statusRef.current;
-        if (cur === 'idle') {
-            const runId = `${latestRef.current.sessionId || 'voice'}-${Date.now()}-${++runSeqRef.current}`;
-            activeRunIdRef.current = runId;
-            beginSession();
-            updateStatus('preparing');
-            latestRef.current.vscode.postMessage({ type: 'voiceStart', runId });
-        } else if (cur === 'preparing' || cur === 'listening') {
-            updateStatus('stopping');
-            latestRef.current.vscode.postMessage({ type: 'voiceStop', runId: activeRunIdRef.current });
-        }
+    const start = () => {
+        if (!enabled || disabled || statusRef.current !== 'idle') return;
+        const runId = `${latestRef.current.sessionId || 'voice'}-${Date.now()}-${++runSeqRef.current}`;
+        activeRunIdRef.current = runId;
+        beginSession();
+        updateStatus('preparing');
+        latestRef.current.vscode.postMessage({ type: 'voiceStart', runId });
     };
 
     const stop = () => {
@@ -180,6 +182,29 @@ export function useVoiceInput({
         if (cur === 'preparing' || cur === 'listening') {
             updateStatus('stopping');
             latestRef.current.vscode.postMessage({ type: 'voiceStop', runId: activeRunIdRef.current });
+        }
+    };
+
+    /** 取消本次听写：立即停止采集，并仅删除本次听写插入的内容，恢复听写前输入框状态 */
+    const cancel = () => {
+        if (statusRef.current === 'idle' && !sessionRef.current) return;
+        const runId = activeRunIdRef.current;
+        if (statusRef.current !== 'idle') {
+            latestRef.current.vscode.postMessage({ type: 'voiceCancel', runId });
+        }
+        activeRunIdRef.current = null;
+        const session = sessionRef.current;
+        sessionRef.current = null;
+        const el = inputBoxRef.current;
+        if (session && session.inserted && el) {
+            renderEditorContent(el, session.initialText, session.initialMentions);
+            latestRef.current.setInputValue(session.initialText);
+            latestRef.current.setMentions(session.initialMentions);
+            setCaretOffset(el, session.initialCaret);
+        }
+        updateStatus('idle');
+        if (activeRef.current) {
+            el?.focus();
         }
     };
 
@@ -257,9 +282,9 @@ export function useVoiceInput({
     return {
         status,
         isActive: status !== 'idle',
-        runId: activeRunIdRef.current,
-        toggle,
+        start,
         stop,
+        cancel,
         stopAndCommit,
         stopOnManualEdit
     };

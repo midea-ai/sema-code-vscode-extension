@@ -13,7 +13,8 @@ import {
     SendIcon,
     StopIcon,
     ChevronDownIcon,
-    MicIcon
+    MicIcon,
+    XIcon
 } from '../ui/IconButton';
 
 import { useInputHistory } from './hooks/useInputHistory';
@@ -353,8 +354,7 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
     // 是否运行在 JetBrains JCEF 中（由 jb-index.tsx 在入口置位；VSCode 下恒为 undefined）。
     // 下面所有 IME/输入相关的 JB 兜底逻辑都用它隔离，确保 VSCode 走与改动前逐字节等价的老路径。
     const IS_JB = !!(window as any).__SEMA_JB__;
-    // JB 不支持语音输入，直接视为不可用（即使宿主误下发 voiceSupported 也不展示）
-    const voiceEnabled = !!voiceSupported && !IS_JB;
+    const voiceEnabled = !!voiceSupported;
 
     const voice = useVoiceInput({
         vscode,
@@ -1055,6 +1055,16 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
             }
         }
 
+        // Option+Shift+Space：快捷触发或停止语音输入（避开 ChatGPT/Codex 占用的 Option+Space 全局热键）
+        if (voiceEnabled && !disabled && e.altKey && e.shiftKey && e.code === 'Space' && !e.metaKey && !e.ctrlKey) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.repeat) return;
+            if (voice.isActive) voice.stop();
+            else voice.start();
+            return;
+        }
+
         // 语音输入中按 Escape 优先停止录音，避免在生成期间听写下一条消息时误中断正在运行的智能体
         if (voiceEnabled && e.key === 'Escape' && voice.isActive) {
             e.preventDefault();
@@ -1328,7 +1338,25 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
 
                 <div className="input-bottom-row">
                 {voiceEnabled && voice.isActive ? (
-                    <VoiceWaveform runId={voice.runId} />
+                    <div className="voice-active-bar">
+                        <Tooltip content={disabled ? '' : t('chat.input.voiceCancel')}>
+                            <button
+                                className="voice-cancel-btn"
+                                onClick={voice.cancel}
+                                onMouseDown={(e) => e.preventDefault()}
+                                disabled={disabled}
+                                tabIndex={-1}
+                                aria-label={t('chat.input.voiceCancel')}
+                            >
+                                <XIcon size={12} />
+                            </button>
+                        </Tooltip>
+                        {voice.status === 'preparing' ? (
+                            <span className="voice-preparing-text">{t('chat.input.voicePreparing')}</span>
+                        ) : (
+                            <VoiceWaveform />
+                        )}
+                    </div>
                 ) : (
                 <div className="bottom-left-container">
                     <div className="agent-mode-container">
@@ -1427,7 +1455,7 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
                         <Tooltip content={disabled ? '' : t('chat.input.voiceStart')}>
                             <button
                                 className="voice-btn"
-                                onClick={voice.toggle}
+                                onClick={voice.start}
                                 onMouseDown={(e) => e.preventDefault()}
                                 disabled={disabled}
                                 tabIndex={-1}

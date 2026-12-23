@@ -36,6 +36,47 @@ const STABLE_APP_NAME = 'SemaCodeVoiceHelper.app';
 const MAX_UNIX_SOCKET_PATH = 96;
 /** VoiceHelper.app 的 LSMinimumSystemVersion / minos 均为 macOS 12.0，对应 Darwin 21 */
 const MIN_DARWIN_MAJOR = 21;
+/** 重点词提示列表：传递给 macOS Speech 的 contextualStrings，修改后无需重编 Swift */
+export const VOICE_CONTEXTUAL_TERMS: readonly string[] = [
+    // AI / Sema 核心词
+    'Sema',
+    'Sema Code',
+    'MCP',
+    'Agent',
+    'Skill',
+    'Hook',
+    'Subagent',
+    'Plan',
+    'Prompt',
+    'Token',
+    'Context',
+    'Rule',
+    'Memory',
+    // Git / 协作高频词
+    'Git',
+    'Commit',
+    'Branch',
+    'Merge',
+    'Rebase',
+    'Diff',
+    'GitHub',
+    // 编码 / 排障高频词
+    'Bug',
+    'Debug',
+    'Mock',
+    'demo',
+    'Build',
+    'Compile',
+    // 技术栈 / 组件
+    'VS Code',
+    'WebView',
+    'Terminal',
+    'JSON',
+    'Markdown',
+    'README',
+    'TypeScript',
+    'Docker',
+];
 
 /**
  * macOS 语音输入：经 LaunchServices（open -n）以独立 App 拉起原生辅助程序，
@@ -60,7 +101,7 @@ export class MacVoiceInput {
             && vscode.env.uiKind === vscode.UIKind.Desktop;
     }
 
-    public async start(locale: string, runId?: string): Promise<void> {
+    public async start(runId?: string): Promise<void> {
         if (!this.isSupported()) {
             this.emit({ type: 'error', runId, code: 'unsupported', message: 'Voice input is only supported on local macOS 12+ desktop' });
             return;
@@ -124,7 +165,11 @@ export class MacVoiceInput {
         try {
             // 必须经 LaunchServices 启动，不能直接 exec 二进制：否则 TCC 把责任进程归到 VS Code，
             // 而 VS Code 的 Info.plist 没有 NSSpeechRecognitionUsageDescription，会直接 SIGABRT
-            const launcher = spawn('/usr/bin/open', ['-n', appPath, '--args', '--socket', socketPath, '--locale', locale], { stdio: 'ignore' });
+            const args = ['-n', appPath, '--args', '--socket', socketPath];
+            if (VOICE_CONTEXTUAL_TERMS.length > 0) {
+                args.push('--hints', JSON.stringify(VOICE_CONTEXTUAL_TERMS));
+            }
+            const launcher = spawn('/usr/bin/open', args, { stdio: 'ignore' });
             launcher.on('error', (error) => {
                 if (this.active !== session) return;
                 this.emitError(session, 'helper_failed', error.message);
@@ -158,6 +203,20 @@ export class MacVoiceInput {
             return;
         }
         this.sendStop(session);
+    }
+
+    /** 取消本次听写：立即终止辅助进程并释放资源，不等 final */
+    public cancel(runId?: string): void {
+        const session = this.active;
+        if (!session || session.phase === 'closed') return;
+        if (runId && session.runId && session.runId !== runId) return;
+        const socket = session.socket;
+        if (socket && !socket.destroyed && socket.writable) {
+            try { socket.write('cancel\n'); } catch { /* ignore */ }
+        }
+        this.active = null;
+        this.terminateSession(session);
+        this.emit({ type: 'state', runId: session.runId, state: 'idle' });
     }
 
     public dispose(): void {

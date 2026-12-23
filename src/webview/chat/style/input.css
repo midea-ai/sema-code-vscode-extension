@@ -572,6 +572,50 @@
     opacity: 0.4;
 }
 
+/* 语音输入中的左侧栏：取消按钮 + 准备提示/声波 */
+.voice-active-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 1;
+    min-width: 0;
+    height: 22px;
+}
+
+.voice-cancel-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    background-color: transparent;
+    border: none;
+    border-radius: 4px;
+    color: var(--chat-text-secondary);
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.voice-cancel-btn:hover:not(:disabled) {
+    background-color: var(--chat-bg-list-hover);
+    color: var(--chat-text-primary);
+}
+
+.voice-cancel-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+}
+
+.voice-preparing-text {
+    font-size: 12px;
+    color: var(--chat-text-secondary);
+    opacity: 0.75;
+    padding-left: 4px;
+    user-select: none;
+}
+
 /* 语音输入中的声波：占据底部左侧控件区；画布内按最近几秒音量绘制密集细条并随时间向左滚动 */
 .voice-waveform {
     flex: 1;
