@@ -3,6 +3,7 @@ package com.sema.jcef
 import com.intellij.ide.IdeEventQueue
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.util.SystemInfo
 import com.intellij.ui.jcef.JBCefBrowser
 import java.awt.KeyboardFocusManager
 import java.awt.event.KeyEvent
@@ -14,14 +15,32 @@ object JcefKeyForwarder {
 
     fun install(browser: JBCefBrowser, parent: Disposable) {
         val component = browser.component
+        // 跟踪 ⌥⇧Space 按下态，抑制长按键盘自动重复（合成 KeyboardEvent 默认 repeat=false）
+        var voiceShortcutHeld = false
         IdeEventQueue.getInstance().addDispatcher(IdeEventQueue.EventDispatcher { e ->
-            if (e !is KeyEvent || !isForwardable(e)) return@EventDispatcher false
+            if (e !is KeyEvent) return@EventDispatcher false
+            if (e.id == KeyEvent.KEY_RELEASED &&
+                (e.keyCode == KeyEvent.VK_SPACE || e.keyCode == KeyEvent.VK_ALT || e.keyCode == KeyEvent.VK_SHIFT)
+            ) {
+                voiceShortcutHeld = false
+            }
+            if (!isForwardable(e)) return@EventDispatcher false
             // 限定焦点在本面板内，避免误伤 IDE 其它区域
             val focusOwner = KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner
             if (focusOwner == null || !SwingUtilities.isDescendingFrom(focusOwner, component)) {
                 return@EventDispatcher false
             }
-            if (e.id == KeyEvent.KEY_PRESSED) injectKeydown(browser, e)
+            val isVoiceShortcut = SystemInfo.isMac && e.keyCode == KeyEvent.VK_SPACE && e.isAltDown && e.isShiftDown
+            if (e.id == KeyEvent.KEY_PRESSED) {
+                if (isVoiceShortcut) {
+                    if (!voiceShortcutHeld) {
+                        voiceShortcutHeld = true
+                        injectKeydown(browser, e)
+                    }
+                } else {
+                    injectKeydown(browser, e)
+                }
+            }
             e.consume()
             true
         }, parent)
@@ -29,11 +48,16 @@ object JcefKeyForwarder {
 
     // sendKeyEvent 在 mac 上对 Ctrl+字母 无效，改用纯 JS 派发合成事件，三平台一致。
     private fun injectKeydown(browser: JBCefBrowser, e: KeyEvent) {
-        val ch = e.keyCode.toChar()
-        val key = if (e.isShiftDown) ch.uppercaseChar() else ch.lowercaseChar()
+        val (key, code) = if (e.keyCode == KeyEvent.VK_SPACE) {
+            " " to "Space"
+        } else {
+            val ch = e.keyCode.toChar()
+            val k = if (e.isShiftDown) ch.uppercaseChar() else ch.lowercaseChar()
+            "$k" to "Key${ch.uppercaseChar()}"
+        }
         val js = "(function(){var el=document.activeElement||document.body;" +
             "el.dispatchEvent(new KeyboardEvent('keydown',{" +
-            "key:'$key',code:'Key${ch.uppercaseChar()}'," +
+            "key:'$key',code:'$code'," +
             "ctrlKey:${e.isControlDown},metaKey:${e.isMetaDown}," +
             "shiftKey:${e.isShiftDown},altKey:${e.isAltDown}," +
             "bubbles:true,cancelable:true}));})();"
@@ -46,9 +70,15 @@ object JcefKeyForwarder {
     private fun isForwardable(e: KeyEvent): Boolean {
         if (e.id != KeyEvent.KEY_PRESSED && e.id != KeyEvent.KEY_RELEASED) return false
         val m = e.modifiersEx
-        if (m and KeyEvent.ALT_DOWN_MASK != 0) return false
+        val alt = m and KeyEvent.ALT_DOWN_MASK != 0
         val ctrl = m and KeyEvent.CTRL_DOWN_MASK != 0
         val meta = m and KeyEvent.META_DOWN_MASK != 0
+        val shift = m and KeyEvent.SHIFT_DOWN_MASK != 0
+        // macOS 语音输入快捷键 ⌥⇧Space：防止 macOS 在输入框插入不间断空格或被 IDE 拦截
+        if (SystemInfo.isMac && e.keyCode == KeyEvent.VK_SPACE && alt && shift && !ctrl && !meta) {
+            return true
+        }
+        if (alt) return false
         val ctrlOnly = ctrl && !meta
         return when (e.keyCode) {
             KeyEvent.VK_Z -> ctrl || meta                          // 撤销 / 重做

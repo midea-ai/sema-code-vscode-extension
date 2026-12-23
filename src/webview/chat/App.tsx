@@ -1417,7 +1417,6 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
 const App: React.FC<AppProps> = ({ vscode }) => {
     const t = useT();
     // 语音输入仅 macOS VSCode 本地宿主支持：JB 与非 macOS 客户端直接不展示相关 UI
-    const IS_JB = !!(window as any).__SEMA_JB__;
     const IS_MAC_CLIENT = /Mac/i.test(navigator.platform || '');
     const [sessions, setSessions] = useState<SessionMeta[]>([]);
     const [activeId, setActiveId] = useState<string | null>(null);
@@ -1438,7 +1437,7 @@ const App: React.FC<AppProps> = ({ vscode }) => {
                 // 宿主下发的路径展示环境（home / 项目根 / 平台），工具行与权限卡据此缩写 ~、判定项目外
                 case 'envInfo':
                     setPathEnv(message);
-                    setVoiceSupported(!IS_JB && IS_MAC_CLIENT && !!message.voiceSupported);
+                    setVoiceSupported(IS_MAC_CLIENT && !!message.voiceSupported);
                     break;
                 case 'sessionOpened':
                     setSessions(prev => {

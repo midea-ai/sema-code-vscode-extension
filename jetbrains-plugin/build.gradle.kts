@@ -125,8 +125,35 @@ val genDesignIndex by tasks.registering {
     }
 }
 
+// 从主工程同步已公证的 macOS 语音辅助应用（VoiceHelper.app），原样字节打包不修改任何内容；
+// 另生成清单文件以便从 jar 完整释放全部文件（含 _CodeSignature 与 stapled CodeResources 票据）。
+val voiceHelperSrcDir = layout.projectDirectory.dir("../resources/macos-voice-helper/VoiceHelper.app")
+val syncVoiceHelper by tasks.registering(Copy::class) {
+    from(voiceHelperSrcDir)
+    into(layout.buildDirectory.dir("resources/main/assets/macos-voice-helper/VoiceHelper.app"))
+}
+val genVoiceHelperIndex by tasks.registering {
+    val srcDir = voiceHelperSrcDir.asFile
+    val indexFile = layout.buildDirectory.file("resources/main/assets/macos-voice-helper/voice-helper-index.json")
+    inputs.dir(voiceHelperSrcDir)
+    outputs.file(indexFile)
+    doLast {
+        val files = if (srcDir.isDirectory) {
+            srcDir.walkTopDown()
+                .filter { it.isFile && it.name != ".DS_Store" && !it.name.startsWith("._") }
+                .map { it.relativeTo(srcDir).invariantSeparatorsPath }
+                .sorted()
+                .toList()
+        } else {
+            emptyList()
+        }
+        indexFile.get().asFile.apply { parentFile.mkdirs() }
+            .writeText(files.joinToString(",", "[", "]") { "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" })
+    }
+}
+
 tasks.named("processResources") {
-    dependsOn(syncWeb, syncChromeAssets, syncSkillAssets, genSkillIndex, syncDesignAssets, genDesignIndex)
+    dependsOn(syncWeb, syncChromeAssets, syncSkillAssets, genSkillIndex, syncDesignAssets, genDesignIndex, syncVoiceHelper, genVoiceHelperIndex)
 }
 
 // 打包产物直接落在 jetbrains-plugin/ 根下，省得进 build/distributions 深目录

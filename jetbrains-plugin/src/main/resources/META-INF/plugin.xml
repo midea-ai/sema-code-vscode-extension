@@ -43,6 +43,8 @@
         <projectService serviceImplementation="com.sema.bridge.SemaPanelBus" />
         <projectService serviceImplementation="com.sema.config.SessionHistoryManager" />
         <applicationService serviceImplementation="com.sema.config.SystemConfigManager" />
+        <applicationService serviceImplementation="com.sema.voice.MacVoiceInput" />
+        <notificationGroup id="Sema Code" displayType="BALLOON" />
 
         <!-- 配置页 / 历史会话页：编辑器主区域的独立 tab（对齐 VSCode 的 createWebviewPanel(ViewColumn.One)） -->
         <fileEditorProvider implementation="com.sema.config.SemaConfigFileEditorProvider" />

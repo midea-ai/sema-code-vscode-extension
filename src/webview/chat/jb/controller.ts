@@ -244,6 +244,11 @@ export class Controller {
             // 可视化产物内联嵌入：Kotlin 侧复制到临时目录并注入 viz-runtime，回推 vizEmbedReady{reqId,url}
             case 'prepareVizEmbed': this.t.editor('prepareVizEmbed', { path: msg.path, reqId: msg.reqId }); break;
 
+            // macOS 语音输入（本地桌面宿主）：透传给 Kotlin MacVoiceInput（复用已公证 VoiceHelper.app）
+            case 'voiceStart': this.t.editor('voiceStart', { sessionId: sid, runId: msg.runId }); break;
+            case 'voiceStop': this.t.editor('voiceStop', { sessionId: sid, runId: msg.runId }); break;
+            case 'voiceCancel': this.t.editor('voiceCancel', { sessionId: sid, runId: msg.runId }); break;
+
             default: break;
         }
     }
@@ -259,6 +264,7 @@ export class Controller {
                 type: 'envInfo',
                 homeDir: String(r?.home || ''),
                 platform: r?.sep === '\\' ? 'win32' : 'posix',
+                voiceSupported: !!r?.voiceSupported,
             });
         } catch { /* ignore */ }
     }
@@ -623,6 +629,8 @@ export class Controller {
 
     private closeSession(sid: string | undefined): void {
         if (!sid) return;
+        // 若被关闭的会话正在听写，通知宿主停录，避免麦克风继续采集
+        this.t.editor('voiceStop', { sessionId: sid });
         // 关闭前存档只为兜住还没落盘的改动（对齐 VSCode closeSession）：空闲且没有待触发的
         // debounce 说明内容已存过，再存一次只会刷新 updatedAt、打乱历史列表排序
         const entry = this.sessions.get(sid);

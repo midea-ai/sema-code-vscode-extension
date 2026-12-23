@@ -8,10 +8,13 @@ import com.intellij.ui.jcef.JBCefBrowser
 import com.intellij.ui.jcef.JBCefBrowserBase
 import com.intellij.ui.jcef.JBCefJSQuery
 import com.sema.bridge.MessageBridge
+import com.sema.bridge.PanelKind
 import org.cef.browser.CefBrowser
 import org.cef.browser.CefFrame
 import org.cef.handler.CefLoadHandler
 import org.cef.handler.CefLoadHandlerAdapter
+import java.awt.event.HierarchyEvent
+import java.awt.event.HierarchyListener
 import java.io.File
 import javax.swing.JComponent
 
@@ -27,7 +30,12 @@ class ChatPanel(project: Project) : Disposable {
     private val log = logger<ChatPanel>()
     private val browser = JBCefBrowser()
     private val hostQuery = JBCefJSQuery.create(browser as JBCefBrowserBase)
-    private val bridge = MessageBridge(project, ::pushToWeb)
+    private val bridge = MessageBridge(project, ::pushToWeb, PanelKind.CHAT)
+    private val visibilityListener = HierarchyListener { e ->
+        if ((e.changeFlags and HierarchyEvent.SHOWING_CHANGED.toLong()) != 0L && !browser.component.isShowing) {
+            bridge.stopVoice()
+        }
+    }
     private var tempDir: File? = null
     // 注册进面板总线：让标题栏「新建会话」Action / 历史面板能向本聊天 webview 推消息。
     // 存成 val 以保证 register/unregister 用同一引用（方法引用 ::pushToWeb 每次是新对象，无法按 === 注销）。
@@ -73,6 +81,8 @@ class ChatPanel(project: Project) : Disposable {
         JcefKeyForwarder.install(browser, this)
         // 工具窗口收起再打开后，CEF 内部 dpr 可能滞留在错误值（整页放大）→ 显示当帧重同步屏幕 scale
         OsrRepaintFix.install(browser, this)
+        // ToolWindow 收起或切换隐藏时自动停录，避免后台静默收音（对齐 VSCode onDidChangeVisibility）
+        browser.component.addHierarchyListener(visibilityListener)
     }
 
     private fun loadUi() {
@@ -110,6 +120,7 @@ class ChatPanel(project: Project) : Disposable {
         "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "") + "\""
 
     override fun dispose() {
+        browser.component.removeHierarchyListener(visibilityListener)
         bus.unregisterChat(pushRef)
         bridge.dispose()
         hostQuery.dispose()

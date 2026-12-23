@@ -2,6 +2,9 @@ package com.sema.bridge
 
 import com.google.gson.Gson
 import com.google.gson.JsonObject
+import com.intellij.notification.NotificationAction
+import com.intellij.notification.NotificationGroupManager
+import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.fileEditor.FileEditorManager
@@ -16,9 +19,12 @@ import com.sema.config.SkillCatalogManager
 import com.sema.config.SystemConfigManager
 import com.sema.editor.EditorOps
 import com.sema.sidecar.SidecarService
+import com.sema.voice.MacVoiceInput
+import com.sema.voice.VoiceHostEvent
 import semacore.SemaCore
 import semacore.transport.BridgeConnection
 import semacore.transport.SemaEvent
+import java.util.UUID
 
 /**
  * 哑转发桥：连接单个 JCEF 面板与共享 sidecar。
@@ -48,6 +54,9 @@ class MessageBridge(
     private val sysConfig = ApplicationManager.getApplication().getService(SystemConfigManager::class.java)
     private val history = project.getService(SessionHistoryManager::class.java)
     private val bus = project.getService(SemaPanelBus::class.java)
+    private val voiceInput = MacVoiceInput.instance()
+    @Volatile
+    private var activeVoice: Pair<String?, String?>? = null
     // 构造即注册连接并异步引导 sidecar：就绪前命令由 SDK 连接缓冲，避免 web 的命令早于进程就绪时被丢弃。
     private val conn: BridgeConnection = sidecar.connect { ev -> pushGrpcEvent(ev) }
 
@@ -88,6 +97,9 @@ class MessageBridge(
                     "openConfig" -> handleOpenConfig(obj)          // 聊天页 → 配置页定位子页
                     "openAgentDetail" -> handleOpenAgentDetail(obj) // 配置页任务详情 → 聊天页弹子代理详情
                     "notifySessionCreated" -> handleNotifySessionCreated() // 聊天页新会话就绪 → 配置页重拉扩展子页
+                    "voiceStart" -> handleVoiceStart(obj)
+                    "voiceStop" -> handleVoiceStop(obj)
+                    "voiceCancel" -> handleVoiceCancel(obj)
                     else -> editorOps.handle(obj)
                 }
             }
@@ -224,6 +236,7 @@ class MessageBridge(
                         "semaRoot" to SemaCore.getSemaRootDir(),
                         "project" to (project.basePath ?: ""),
                         "sep" to java.io.File.separator,
+                        "voiceSupported" to voiceInput.isSupported(),
                     )
                     "exists" -> mapOf("exists" to java.io.File(payload.str("path")).exists())
                     "readFile" -> mapOf("content" to java.io.File(payload.str("path")).readText(Charsets.UTF_8))
@@ -590,7 +603,139 @@ class MessageBridge(
         pushToWeb(gson.toJson(frame))
     }
 
+    // ─── macOS 语音输入（复用已公证 VoiceHelper.app，对齐 VSCode chatWebview）──
+
+    private fun handleVoiceStart(obj: JsonObject) {
+        val sid = obj.str("sessionId").ifEmpty { null }
+        val runId = obj.str("runId").ifEmpty { UUID.randomUUID().toString() }
+        if (!voiceInput.isSupported()) {
+            pushToWeb(editorFrame(linkedMapOf(
+                "type" to "voiceState",
+                "sessionId" to sid,
+                "runId" to runId,
+                "state" to "idle",
+            )))
+            return
+        }
+        activeVoice = sid to runId
+        voiceInput.start(this, runId) { ev -> handleVoiceEvent(ev) }
+    }
+
+    private fun handleVoiceStop(obj: JsonObject) {
+        val sid = obj.str("sessionId").ifEmpty { null }
+        val runId = obj.str("runId").ifEmpty { null }
+        val cur = activeVoice
+        if (runId != null && cur?.second != null && runId != cur.second) return
+        if (sid == null || cur?.first == null || sid == cur.first) {
+            voiceInput.stop(this, runId)
+        }
+    }
+
+    private fun handleVoiceCancel(obj: JsonObject) {
+        val sid = obj.str("sessionId").ifEmpty { null }
+        val runId = obj.str("runId").ifEmpty { null }
+        val cur = activeVoice
+        if (runId != null && cur?.second != null && runId != cur.second) return
+        if (sid == null || cur?.first == null || sid == cur.first) {
+            voiceInput.cancel(this, runId)
+        }
+    }
+
+    /** 面板隐藏或关闭时停止归属本面板的语音采集，防止后台静默收音。 */
+    fun stopVoice() {
+        voiceInput.stopForOwner(this)
+    }
+
+    private fun handleVoiceEvent(event: VoiceHostEvent) {
+        val cur = activeVoice
+        val runId = event.runId ?: cur?.second
+        val sessionId = cur?.first
+        when (event) {
+            is VoiceHostEvent.State -> {
+                pushToWeb(editorFrame(linkedMapOf(
+                    "type" to "voiceState",
+                    "sessionId" to sessionId,
+                    "runId" to runId,
+                    "state" to event.state,
+                )))
+                if (event.state == "idle" && (runId == null || cur?.second == runId)) {
+                    activeVoice = null
+                }
+            }
+            is VoiceHostEvent.Partial -> {
+                pushToWeb(editorFrame(linkedMapOf(
+                    "type" to "voicePartial",
+                    "sessionId" to sessionId,
+                    "runId" to runId,
+                    "text" to event.text,
+                )))
+            }
+            is VoiceHostEvent.Level -> {
+                pushToWeb(editorFrame(linkedMapOf(
+                    "type" to "voiceLevel",
+                    "sessionId" to sessionId,
+                    "runId" to runId,
+                    "value" to event.value,
+                )))
+            }
+            is VoiceHostEvent.Final -> {
+                pushToWeb(editorFrame(linkedMapOf(
+                    "type" to "voiceFinal",
+                    "sessionId" to sessionId,
+                    "runId" to runId,
+                    "text" to event.text,
+                )))
+            }
+            is VoiceHostEvent.Error -> {
+                val message = voiceErrorMessage(event.code, event.message)
+                pushToWeb(editorFrame(linkedMapOf(
+                    "type" to "voiceError",
+                    "sessionId" to sessionId,
+                    "runId" to runId,
+                    "code" to event.code,
+                    "message" to message,
+                )))
+                showVoiceWarning(message, voiceSettingsUrl(event.code))
+            }
+        }
+    }
+
+    private fun voiceSettingsUrl(code: String): String? = when (code) {
+        "dictation_disabled", "on_device_unavailable" -> "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"
+        "mic_denied" -> "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
+        "speech_denied" -> "x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition"
+        else -> null
+    }
+
+    private fun voiceErrorMessage(code: String, detail: String): String = when (code) {
+        "unsupported" -> "Voice input is only supported on macOS 12+"
+        "mic_denied" -> SemaBundle.message("voice.micDenied")
+        "speech_denied" -> SemaBundle.message("voice.speechDenied")
+        "on_device_unavailable" -> SemaBundle.message("voice.onDeviceUnavailable")
+        "locale_unavailable" -> SemaBundle.message("voice.localeUnavailable")
+        "dictation_disabled" -> SemaBundle.message("voice.dictationDisabled")
+        "helper_prepare_failed" -> "Failed to prepare voice helper: ${detail.ifEmpty { "Unknown error" }}"
+        else -> "Voice recognition failed: ${detail.ifEmpty { code }}"
+    }
+
+    private fun showVoiceWarning(message: String, settingsUrl: String?) {
+        ApplicationManager.getApplication().invokeLater {
+            val notification = NotificationGroupManager.getInstance()
+                .getNotificationGroup("Sema Code")
+                .createNotification("Sema Code", message, NotificationType.WARNING)
+            if (settingsUrl != null) {
+                notification.addAction(NotificationAction.createSimpleExpiring(SemaBundle.message("voice.openSettings")) {
+                    runCatching { ProcessBuilder("/usr/bin/open", settingsUrl).start() }
+                        .onFailure { log.warn("[sema][voice] 打开系统设置失败: $settingsUrl", it) }
+                })
+            }
+            notification.notify(project)
+        }
+    }
+
     fun dispose() {
+        stopVoice()
+        activeVoice = null
         sidecar.disconnect(conn)
     }
 
