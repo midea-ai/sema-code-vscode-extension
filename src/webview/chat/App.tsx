@@ -102,7 +102,8 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
     const [showHandoffBanner, setShowHandoffBanner] = useState<boolean>(handoffPreview);
     const handoffSuggestedRef = useRef<boolean>(false);
     const lastTurnCompletedRef = useRef<boolean>(false);
-    const [fileChanges, setFileChanges] = useState<FileChange[]>(isPreviewActive('FileChangesPanel') ? (mockDialogMap.FileChangesPanel?.[0]?.changes || []) : []);
+    const fileChangesPreview = isPreviewActive('FileChangesPanel');
+    const [fileChanges, setFileChanges] = useState<FileChange[]>(fileChangesPreview ? (mockDialogMap.FileChangesPanel?.[0]?.changes || []) : []);
     const [todos, setTodos] = useState<TodoItem[]>(isPreviewActive('TodosPanel') ? (mockDialogMap.TodosPanel?.[0]?.todos || []) : []);
     const [modelName, setModelName] = useState<string>('');
     const [availableModels, setAvailableModels] = useState<string[]>([]);
@@ -322,6 +323,8 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
                     }
                     break;
                 case 'updateTokenInfo':
+                    // 预览模式下保持 mock 的 tokenInfo，不被宿主真实用量覆盖
+                    if (handoffPreview) break;
                     tokenInfoRef.current = message.tokenInfo;
                     setTokenInfo(message.tokenInfo);
                     if (
@@ -346,9 +349,12 @@ const ChatSession: React.FC<ChatSessionProps> = ({ vscode: rawVscode, sessionId,
                     break;
                 // 文件变更整表来自宿主（core 会话基线查询），前端不再自行拼条目
                 case 'fileChanges':
+                    // 预览模式下保持 mock 的文件变更，不被宿主真实基线覆盖
+                    if (fileChangesPreview) break;
                     setFileChanges(Array.isArray(message.changes) ? message.changes : []);
                     break;
                 case 'clearFileChanges':
+                    if (fileChangesPreview) break;
                     setFileChanges([]);
                     break;
                 case 'todosUpdate':
