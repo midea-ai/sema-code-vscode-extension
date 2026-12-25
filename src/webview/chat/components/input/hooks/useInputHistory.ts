@@ -1,55 +1,38 @@
 import { useState } from 'react';
-import { SelectedFile, InputMention, InputHistoryItem } from '../../../types';
+import { InputHistoryItem } from '../../../types';
 
 const MAX_HISTORY = 50;
 
-export interface HistoryItem {
-    text: string;
-    files: SelectedFile[];
-    mentions: InputMention[];
-}
-
 export interface UseInputHistoryReturn {
-    inputHistory: HistoryItem[];
+    inputHistory: string[];
     historyIndex: number;
-    tempInput: HistoryItem;
-    addToHistory: (text: string, files: SelectedFile[], mentions: InputMention[]) => HistoryItem | null;
-    navigateHistory: (direction: 'up' | 'down', currentInput: string, currentFiles: SelectedFile[], currentMentions: InputMention[]) => HistoryItem;
+    addToHistory: (text: string) => string | null;
+    navigateHistory: (direction: 'up' | 'down', currentInput: string) => string;
     resetNavigation: () => void;
     exitNavigation: () => void;
     initializeHistory: (items: InputHistoryItem[]) => void;
 }
 
-const emptyItem = (): HistoryItem => ({ text: '', files: [], mentions: [] });
-
 export const useInputHistory = (): UseInputHistoryReturn => {
-    const [inputHistory, setInputHistory] = useState<HistoryItem[]>([]);
+    const [inputHistory, setInputHistory] = useState<string[]>([]);
     const [historyIndex, setHistoryIndex] = useState<number>(-1);
-    const [tempInput, setTempInput] = useState<HistoryItem>(emptyItem());
+    const [tempInput, setTempInput] = useState<string>('');
 
-    const addToHistory = (text: string, files: SelectedFile[], mentions: InputMention[]): HistoryItem | null => {
+    const addToHistory = (text: string): string | null => {
         if (!text) return null;
         const lastItem = inputHistory[inputHistory.length - 1];
-        const sameMentions = lastItem && JSON.stringify(lastItem.mentions) === JSON.stringify(mentions);
-        const isDuplicate = lastItem && lastItem.text === text && sameMentions;
-        if (isDuplicate) return null;
+        if (lastItem === text) return null;
 
-        const item: HistoryItem = { text, files: [...files], mentions: [...mentions] };
-        const newHistory = [...inputHistory, item];
+        const newHistory = [...inputHistory, text];
         if (newHistory.length > MAX_HISTORY) newHistory.shift();
         setInputHistory(newHistory);
-        return item;
+        return text;
     };
 
-    const navigateHistory = (
-        direction: 'up' | 'down',
-        currentInput: string,
-        currentFiles: SelectedFile[],
-        currentMentions: InputMention[]
-    ): HistoryItem => {
+    const navigateHistory = (direction: 'up' | 'down', currentInput: string): string => {
         if (direction === 'up' && inputHistory.length > 0) {
             if (historyIndex === -1) {
-                setTempInput({ text: currentInput, files: [...currentFiles], mentions: [...currentMentions] });
+                setTempInput(currentInput);
                 setHistoryIndex(inputHistory.length - 1);
                 return inputHistory[inputHistory.length - 1];
             } else if (historyIndex > 0) {
@@ -67,37 +50,31 @@ export const useInputHistory = (): UseInputHistoryReturn => {
                 return tempInput;
             }
         }
-        return { text: currentInput, files: currentFiles, mentions: currentMentions };
+        return currentInput;
     };
 
     const resetNavigation = () => {
         setHistoryIndex(-1);
-        setTempInput(emptyItem());
+        setTempInput('');
     };
 
     const exitNavigation = () => {
         setHistoryIndex(-1);
-        setTempInput(emptyItem());
+        setTempInput('');
     };
 
     const initializeHistory = (items: InputHistoryItem[]) => {
-        const normalized: HistoryItem[] = items
+        const normalized = items
             .filter(it => it && typeof it.text === 'string')
-            .map(it => ({
-                text: it.text,
-                files: Array.isArray(it.files) ? it.files : [],
-                mentions: Array.isArray(it.mentions) ? it.mentions : []
-            }));
-        const limited = normalized.slice(-MAX_HISTORY);
-        setInputHistory(limited);
+            .map(it => it.text);
+        setInputHistory(normalized.slice(-MAX_HISTORY));
         setHistoryIndex(-1);
-        setTempInput(emptyItem());
+        setTempInput('');
     };
 
     return {
         inputHistory,
         historyIndex,
-        tempInput,
         addToHistory,
         navigateHistory,
         resetNavigation,

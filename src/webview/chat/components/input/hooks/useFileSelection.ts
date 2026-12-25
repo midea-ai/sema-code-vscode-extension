@@ -1,11 +1,9 @@
 import { useState, useEffect, useRef, RefObject } from 'react';
-import { VscodeApi, FileItem, SelectedFile } from '../../../types';
+import { VscodeApi, FileItem } from '../../../types';
 
 export interface UseFileSelectionReturn {
-    selectedFiles: SelectedFile[];
     showFilePicker: boolean;
     availableFiles: FileItem[];
-    setSelectedFiles: (files: SelectedFile[]) => void;
     setShowFilePicker: (show: boolean) => void;
     requestWorkspaceFiles: () => void;
     searchWorkspaceFiles: (query: string) => void;
@@ -14,14 +12,13 @@ export interface UseFileSelectionReturn {
 
 /**
  * 文件选择管理 Hook
- * 仅维护 selectedFiles（保留供高亮/跳转使用）、FilePicker 显隐与工作区文件列表
+ * 维护 FilePicker 显隐与工作区文件列表
  */
 export const useFileSelection = (
     vscode: VscodeApi,
     filePickerRef: RefObject<HTMLDivElement>,
-    inputBoxRef: RefObject<HTMLElement>
+    editorContainerRef: RefObject<HTMLElement>
 ): UseFileSelectionReturn => {
-    const [selectedFiles, setSelectedFiles] = useState<SelectedFile[]>([]);
     const [showFilePicker, setShowFilePicker] = useState<boolean>(false);
     const [availableFiles, setAvailableFiles] = useState<FileItem[]>([]);
     // 请求计数器，用于丢弃过期的 workspaceFiles 响应（避免输入抖动导致结果错位）
@@ -52,7 +49,7 @@ export const useFileSelection = (
         const handleClickOutside = (event: MouseEvent) => {
             const target = event.target as Node;
             const isOutsidePicker = filePickerRef.current && !filePickerRef.current.contains(target);
-            const isOutsideInput = inputBoxRef.current && !inputBoxRef.current.contains(target);
+            const isOutsideInput = editorContainerRef.current && !editorContainerRef.current.contains(target);
 
             if (isOutsidePicker && isOutsideInput) {
                 setShowFilePicker(false);
@@ -65,7 +62,7 @@ export const useFileSelection = (
         return () => {
             document.removeEventListener('mousedown', handleClickOutside);
         };
-    }, [showFilePicker, filePickerRef, inputBoxRef]);
+    }, [showFilePicker, filePickerRef, editorContainerRef]);
 
     const requestWorkspaceFiles = () => {
         const reqId = ++reqIdRef.current;
@@ -93,10 +90,8 @@ export const useFileSelection = (
     };
 
     return {
-        selectedFiles,
         showFilePicker,
         availableFiles,
-        setSelectedFiles,
         setShowFilePicker,
         requestWorkspaceFiles,
         searchWorkspaceFiles,

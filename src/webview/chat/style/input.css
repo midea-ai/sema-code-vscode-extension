@@ -254,9 +254,18 @@
     outline: none;
 }
 
-/* contentEditable 占位符：仅当编辑器为空时显示；颜色对齐配置页「创建于」的次级忽略色 */
-.input-editable[contenteditable="true"]:empty::before {
+/* contentEditable 占位符：RefEditor 末尾常驻 <br data-tail>，用 data-empty 判定空态；
+   绝对定位避免挤占 <br> 行内流导致光标漂移 */
+.input-editable {
+    position: relative;
+}
+
+.input-editable[contenteditable="true"][data-empty]::before {
     content: attr(data-placeholder);
+    position: absolute;
+    top: 6px;
+    left: 8px;
+    right: 8px;
     color: var(--chat-text-secondary);
     opacity: 0.7;
     pointer-events: none;
@@ -351,11 +360,6 @@
     cursor: pointer;
 }
 
-.file-ref-chip.clickable:hover .file-ref-name {
-    text-decoration: underline;
-    text-underline-offset: 2px;
-}
-
 /* 图标盒 15px，同 webui FileIcon：Seti 文件图形在 viewBox 里留白大，文件放大 1.35 补偿、不加对比度滤镜；
    folder 图形本身占满，不放大、内缩 1px。color: inherit 让输入框 mention 与气泡芯片的图标随文字用链接高亮色；
    @ 面板与 Markdown 引用的图标带内联文件类型色，优先级更高 */
@@ -388,6 +392,12 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* 输入框芯片用伪元素绘制名字，容器内不产生 DOM 文本节点，避免 JCEF/Chromium IME 合成锚点或下划线落进 contentEditable=false 芯片内部 */
+.file-ref-name[data-label]::after,
+.skill-label-name[data-label]::after {
+    content: attr(data-label);
 }
 
 /* 技能标签（斜杠面板 / 输入框开头 / 用户气泡开头共用）：图标 + 同色名字，无底色；尺寸规格同文件芯片 */

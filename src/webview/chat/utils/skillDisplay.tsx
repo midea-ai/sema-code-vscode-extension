@@ -125,7 +125,7 @@ const labelClass = (display: SkillDisplay, panel: boolean | undefined, className
  * 文件图标走 .skill-label-file 的 scale(1.35)、不加对比度滤镜；线稿图标原尺寸 stroke 2。
  * 不用 FileIcon 组件是为了避开其内联的 scale(1.1)+contrast 滤镜，React 与 HTML 两条路径结构完全一致。
  */
-export function SkillLabel({ display, className, size = FILE_LABEL_ICON, panel }: { display: SkillDisplay; className?: string; size?: number; panel?: boolean }) {
+export function SkillLabel({ display, className, size = FILE_LABEL_ICON, panel, inertLabel = false }: { display: SkillDisplay; className?: string; size?: number; panel?: boolean; inertLabel?: boolean }) {
     let icon: React.ReactNode = null;
     if (display.file) {
         const { svg, color } = getFileIconHtml(display.file);
@@ -133,23 +133,11 @@ export function SkillLabel({ display, className, size = FILE_LABEL_ICON, panel }
     } else if (display.icon) {
         icon = <span className="skill-label-icon skill-label-svg" style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: SKILL_ICON_SVG[display.icon] }} />;
     }
+    const name = displayName(display);
     return (
         <span className={labelClass(display, panel, className)} style={display.color ? { color: display.color } : undefined}>
             {icon}
-            <span className="skill-label-name">{displayName(display)}</span>
+            <span className="skill-label-name" data-label={inertLabel ? name : undefined}>{inertLabel ? null : name}</span>
         </span>
     );
-}
-
-/** 输入框技能 / 命令标签的内部 HTML（非 React DOM）：与 SkillLabel 同一套结构与类名 */
-export function buildSkillLabelHtml(display: SkillDisplay, size = FILE_LABEL_ICON): string {
-    let icon = '';
-    if (display.file) {
-        const { svg, color } = getFileIconHtml(display.file);
-        icon = `<span class="skill-label-icon skill-label-file" style="width:${size}px;height:${size}px;color:${color}">${svg}</span>`;
-    } else if (display.icon) {
-        icon = `<span class="skill-label-icon skill-label-svg" style="width:${size}px;height:${size}px">${SKILL_ICON_SVG[display.icon]}</span>`;
-    }
-    const style = display.color ? ` style="color:${display.color}"` : '';
-    return `<span class="${labelClass(display, false)}"${style}>${icon}<span class="skill-label-name">${displayName(display)}</span></span>`;
 }

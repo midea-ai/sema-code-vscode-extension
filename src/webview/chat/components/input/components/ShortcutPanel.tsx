@@ -105,6 +105,7 @@ const ShortcutPanel: React.FC<ShortcutPanelProps> = ({
                 key={flatIndex}
                 ref={flatIndex === safeSelectedIndex ? selectedItemRef : null}
                 className={`shortcut-panel-item ${flatIndex === safeSelectedIndex ? 'selected' : ''}`}
+                onMouseDown={e => e.preventDefault()}
                 onClick={() => onExecuteShortcut(item.text, item.send ?? false)}
             >
                 <span className="shortcut-command shortcut-skill"><SkillLabel display={d} panel /></span>

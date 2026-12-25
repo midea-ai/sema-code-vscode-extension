@@ -3,7 +3,7 @@
  * 复用宿主已有的 verifyFilePath / filePathVerified 通道（tempId 前缀 ref-check-，与 markdown 的 file-check- 互不干扰），
  * 模块级缓存 + 进行中去重；paths 按内容比较，调用方不必 memo。
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { VscodeApi } from '../types';
 
 export interface PathStat { exists: boolean; isDirectory: boolean }
@@ -28,8 +28,18 @@ function ensureListener() {
     });
 }
 
+/** 预写入已知存在的路径（如 @ 文件选择器、粘贴文件、右键添加到聊天），补全后立即显示为芯片不闪烁 */
+export function primePathExists(path: string, stat: PathStat): void {
+    cache.set(path, stat);
+    const subs = pending.get(path);
+    if (subs) {
+        pending.delete(path);
+        subs.forEach(fn => fn());
+    }
+}
+
 export function usePathExists(vscode: VscodeApi | undefined, paths: string[]): (path: string) => PathStat | undefined {
-    const [, bump] = useState(0);
+    const [ver, bump] = useState(0);
     const key = paths.join('\n');
 
     useEffect(() => {
@@ -53,5 +63,6 @@ export function usePathExists(vscode: VscodeApi | undefined, paths: string[]): (
         };
     }, [vscode, key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    return (path: string) => cache.get(path);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return useCallback((path: string) => cache.get(path), [ver]);
 }

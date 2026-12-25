@@ -1,14 +1,8 @@
 import { useContext, useEffect, useRef, useState } from 'react';
-import { InputMention, VscodeApi } from '../../../types';
+import { VscodeApi } from '../../../types';
 import { SessionActiveContext, SessionContext } from '../../../SessionContext';
-import { getMentionsFromDom, renderEditorContent } from '../utils/mentionDom';
-import {
-    getCaretOffset,
-    getEditorText,
-    getSelectionOffsets,
-    setCaretOffset
-} from '../utils/editorDom';
-import { EditorSnapshot } from './useEditorHistory';
+import type { RefEditorHandle } from '../components/RefEditor';
+import type { EditorSnapshot } from './useEditorHistory';
 
 export type VoiceStatus = 'idle' | 'preparing' | 'listening' | 'stopping';
 
@@ -17,15 +11,11 @@ interface VoiceSession {
     start: number;
     prefix: string;
     suffix: string;
-    /** 归一化到「插入长度为 0」坐标下的既有 mention */
-    baseMentions: InputMention[];
     /** 开始听写前的原始快照，供「取消听写」时仅删除本次听写内容并还原 */
     initialText: string;
-    initialMentions: InputMention[];
     initialCaret: number;
     inserted: string;
     lastText: string;
-    lastMentions: InputMention[];
     lastCaret: number;
 }
 
@@ -34,23 +24,22 @@ interface UseVoiceInputOptions {
     /** 宿主与客户端均支持时才启用；不支持时不注册任何语音相关监听 */
     enabled: boolean;
     disabled: boolean;
-    inputBoxRef: React.RefObject<HTMLDivElement>;
-    setInputValue: (value: string) => void;
-    setMentions: (mentions: InputMention[]) => void;
+    editorRef: React.RefObject<RefEditorHandle | null>;
+    onApplyText: (text: string, caret: number, scrollToBottom: boolean) => void;
     commitHistory: (snap: EditorSnapshot | null, kind: 'type' | 'op') => void;
 }
 
 /**
  * macOS 语音输入（系统 Speech 框架，经宿主辅助进程流式转写）。
  * 按 SessionContext 隔离多 Tab 事件，并在切 Tab、禁用、卸载或用户手动编辑时自动收尾。
+ * 纯文本驱动：直接按 prefix + text + suffix 更新文本与光标，芯片由编辑器自动派生。
  */
 export function useVoiceInput({
     vscode,
     enabled,
     disabled,
-    inputBoxRef,
-    setInputValue,
-    setMentions,
+    editorRef,
+    onApplyText,
     commitHistory
 }: UseVoiceInputOptions) {
     const sessionId = useContext(SessionContext);
@@ -65,8 +54,8 @@ export function useVoiceInput({
     activeRef.current = active;
 
     // 始终保持最新回调引用，避免 message 监听器闭包陈旧
-    const latestRef = useRef({ vscode, sessionId, setInputValue, setMentions, commitHistory });
-    latestRef.current = { vscode, sessionId, setInputValue, setMentions, commitHistory };
+    const latestRef = useRef({ vscode, sessionId, onApplyText, commitHistory });
+    latestRef.current = { vscode, sessionId, onApplyText, commitHistory };
 
     const updateStatus = (next: VoiceStatus) => {
         statusRef.current = next;
@@ -75,24 +64,13 @@ export function useVoiceInput({
 
     const applyVoiceText = (text: string) => {
         const session = sessionRef.current;
-        const el = inputBoxRef.current;
         // 空文本一律不写回：避免识别中间态/异常 final 发出空串时清掉输入框已有内容
-        if (!session || !el || !text) return;
+        if (!session || !text) return;
         const newText = session.prefix + text + session.suffix;
-        const newMentions = session.baseMentions.map(m =>
-            m.start >= session.start ? { ...m, start: m.start + text.length } : m
-        );
         const caret = session.start + text.length;
-        renderEditorContent(el, newText, newMentions);
-        latestRef.current.setInputValue(newText);
-        latestRef.current.setMentions(newMentions);
-        setCaretOffset(el, caret);
-        if (session.suffix === '') {
-            el.scrollTop = el.scrollHeight;
-        }
+        latestRef.current.onApplyText(newText, caret, session.suffix === '');
         session.inserted = text;
         session.lastText = newText;
-        session.lastMentions = newMentions;
         session.lastCaret = caret;
     };
 
@@ -102,12 +80,12 @@ export function useVoiceInput({
         sessionRef.current = null;
         if (session.inserted) {
             latestRef.current.commitHistory(
-                { text: session.lastText, mentions: session.lastMentions, caret: session.lastCaret },
+                { text: session.lastText, caret: session.lastCaret },
                 'op'
             );
         }
         if (focusEditor && activeRef.current) {
-            inputBoxRef.current?.focus();
+            editorRef.current?.focus();
         }
     };
 
@@ -139,33 +117,24 @@ export function useVoiceInput({
     };
 
     const beginSession = () => {
-        const el = inputBoxRef.current;
-        if (!el) return;
-        // 直接读编辑器 DOM 取当前文本/标签，避免 React 状态滞后（如输入法合成中）导致前缀丢失
-        const text = getEditorText(el);
-        const mentions = getMentionsFromDom(el);
-        const sel = getSelectionOffsets(el) ?? { start: text.length, end: text.length };
+        const editor = editorRef.current;
+        if (!editor) return;
+        // 直接从编辑器 DOM 序列化当前文本，避免输入法合成中 React 状态滞后导致前缀丢失
+        const text = editor.getText();
+        const sel = editor.getSelection();
         const start = Math.max(0, Math.min(sel.start, text.length));
         const end = Math.max(start, Math.min(sel.end, text.length));
-        const baseMentions: InputMention[] = [
-            ...mentions.filter(m => m.start + m.length <= start),
-            ...mentions.filter(m => m.start >= end).map(m => ({ ...m, start: m.start - end + start }))
-        ];
-        const initialCaret = getCaretOffset(el) ?? start;
         sessionRef.current = {
             start,
             prefix: text.slice(0, start),
             suffix: text.slice(end),
-            baseMentions,
             initialText: text,
-            initialMentions: mentions,
-            initialCaret,
+            initialCaret: start,
             inserted: '',
             lastText: text,
-            lastMentions: mentions,
-            lastCaret: initialCaret
+            lastCaret: start
         };
-        el.focus();
+        editor.focus();
     };
 
     const start = () => {
@@ -195,16 +164,12 @@ export function useVoiceInput({
         activeRunIdRef.current = null;
         const session = sessionRef.current;
         sessionRef.current = null;
-        const el = inputBoxRef.current;
-        if (session && session.inserted && el) {
-            renderEditorContent(el, session.initialText, session.initialMentions);
-            latestRef.current.setInputValue(session.initialText);
-            latestRef.current.setMentions(session.initialMentions);
-            setCaretOffset(el, session.initialCaret);
+        if (session && session.inserted) {
+            latestRef.current.onApplyText(session.initialText, session.initialCaret, false);
         }
         updateStatus('idle');
         if (activeRef.current) {
-            el?.focus();
+            editorRef.current?.focus();
         }
     };
 

@@ -1,10 +1,8 @@
 import { useRef } from 'react';
-import { InputMention } from '../../../types';
 
-// 编辑器的一帧完整有效状态：renderEditorContent 可从它无损重建 DOM
+/** 编辑器的一帧完整有效状态：RefEditor 纯文本驱动，只需 text + caret 即可无损恢复 */
 export interface EditorSnapshot {
     text: string;
-    mentions: InputMention[];
     caret: number;
 }
 
@@ -16,10 +14,9 @@ const MAX_STACK = 200;
 /**
  * 自建撤销/重做栈（指针式单栈）。
  *
- * 为什么不用浏览器原生 contentEditable undo：编辑器大量走 renderEditorContent
- * （textContent='' + 重建子树）改 DOM，会破坏 Chromium 原生撤销栈，且与并行的
- * React 状态(inputValue/mentions)无法保持一致。这里把全部有效状态收敛成 EditorSnapshot，
- * 撤销时整帧重建，DOM 与状态天然同步，跨平台行为一致。
+ * 为什么不用浏览器原生 contentEditable undo：RefEditor 会在外部改值或芯片变化时重建 DOM，
+ * 会打断 Chromium 原生撤销栈。这里把全部有效状态收敛成 { text, caret }，撤销时回填纯文本与光标，
+ * 芯片自动派生，跨平台行为一致。
  */
 export function useEditorHistory() {
     const stackRef = useRef<EditorSnapshot[]>([]);
@@ -28,10 +25,8 @@ export function useEditorHistory() {
     const lastKindRef = useRef<'type' | 'op' | null>(null);
     const lastTimeRef = useRef<number>(0);
 
-    // mentions 全程按不可变方式使用，但仍浅拷贝数组兜底，防止外部后续 push 污染历史帧
     const clone = (snap: EditorSnapshot): EditorSnapshot => ({
         text: snap.text,
-        mentions: snap.mentions.slice(),
         caret: snap.caret
     });
 
@@ -46,11 +41,9 @@ export function useEditorHistory() {
     const commit = (snap: EditorSnapshot, kind: 'type' | 'op') => {
         const now = Date.now();
         const idx = indexRef.current;
-        // 与栈顶内容一致则跳过，避免无变化的重复落帧（如撤销后 syncFromDom 回灌）
+        // 与栈顶内容一致则跳过，避免无变化的重复落帧
         const top = idx >= 0 ? stackRef.current[idx] : null;
-        if (top && top.text === snap.text && top.caret === snap.caret &&
-            top.mentions.length === snap.mentions.length) {
-            // 文本与光标都没变，基本可判定同一状态；仍更新时间戳维持合并窗口
+        if (top && top.text === snap.text && top.caret === snap.caret) {
             lastTimeRef.current = now;
             return;
         }
@@ -76,6 +69,46 @@ export function useEditorHistory() {
         lastTimeRef.current = now;
     };
 
+    /**
+     * 补全提交（@ 选文件 / / 选命令）：把触发补全过程中产生的 `@query` / `/cmd` 中间打字帧折叠掉，
+     * 保留补全前的基线文本 baseSnap（若与栈顶不同），再压入补全结果 nextSnap。
+     * 这样按一次 Cmd/Ctrl+Z 会直接撤掉整个刚插入的芯片，不会残留半截 `@` 或 `/`。
+     */
+    const commitCompletion = (
+        baseSnap: EditorSnapshot,
+        nextSnap: EditorSnapshot,
+        triggerChar: '@' | '/',
+        before: string,
+        after: string
+    ) => {
+        const now = Date.now();
+        const kept = stackRef.current.slice(0, indexRef.current + 1);
+        const minLen = before.length + after.length;
+        while (kept.length > 1) {
+            const t = kept[kept.length - 1].text;
+            if (
+                t.length > minLen &&
+                t.startsWith(before) &&
+                t.endsWith(after) &&
+                t[before.length] === triggerChar
+            ) {
+                kept.pop();
+            } else {
+                break;
+            }
+        }
+        const top = kept[kept.length - 1];
+        if (!top || top.text !== baseSnap.text) {
+            kept.push(clone(baseSnap));
+        }
+        kept.push(clone(nextSnap));
+        const overflow = kept.length - MAX_STACK;
+        stackRef.current = overflow > 0 ? kept.slice(overflow) : kept;
+        indexRef.current = stackRef.current.length - 1;
+        lastKindRef.current = 'op';
+        lastTimeRef.current = now;
+    };
+
     const undo = (): EditorSnapshot | null => {
         if (indexRef.current <= 0) return null;
         indexRef.current -= 1;
@@ -91,5 +124,5 @@ export function useEditorHistory() {
         return clone(stackRef.current[indexRef.current]);
     };
 
-    return { reset, commit, undo, redo };
+    return { reset, commit, commitCompletion, undo, redo };
 }

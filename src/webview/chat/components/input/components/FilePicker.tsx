@@ -63,6 +63,7 @@ const FilePicker: React.FC<FilePickerProps> = ({
                             {needsDivider && <div className="shortcut-panel-divider"></div>}
                             <div
                                 className={`shortcut-panel-item file-picker-item ${fileItem.isOpen ? 'file-open' : ''} ${isSelected ? 'selected' : ''}`}
+                                onMouseDown={e => e.preventDefault()}
                                 onClick={() => onFileSelect(fileItem)}
                                 title={fileItem.path}
                             >

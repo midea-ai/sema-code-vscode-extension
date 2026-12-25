@@ -26,6 +26,7 @@ const PasteChip: React.FC<PasteChipProps> = ({ preview, onDelete, onShowInInput 
             <button
                 type="button"
                 className="paste-chip-show"
+                onMouseDown={e => e.preventDefault()}
                 onClick={e => { e.stopPropagation(); onShowInInput(); }}
                 title={t('chat.input.pasteShowInInput')}
             >
@@ -34,6 +35,7 @@ const PasteChip: React.FC<PasteChipProps> = ({ preview, onDelete, onShowInInput 
             <button
                 type="button"
                 className="image-chip-remove"
+                onMouseDown={e => e.preventDefault()}
                 onClick={e => { e.stopPropagation(); onDelete(); }}
                 title={t('common.delete')}
             >

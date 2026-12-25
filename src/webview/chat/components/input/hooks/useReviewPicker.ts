@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, RefObject } from 'react';
 import { VscodeApi } from '../../../types';
 import { REVIEW_COMMAND, ReviewInfo, ReviewCommit } from '../../../../../utils/review';
 import { useT } from '../../../../common/i18n/react';
-import { getCaretOffset } from '../utils/editorDom';
+import type { RefEditorHandle } from '../components/RefEditor';
 import type { ReviewPickerItem, ReviewPickerProps } from '../components/ReviewPicker';
 
 export interface UseReviewPickerReturn {
@@ -26,7 +26,7 @@ export const useReviewPicker = (
     vscode: VscodeApi,
     disabled: boolean,
     inputValue: string,
-    inputBoxRef: RefObject<HTMLElement>,
+    editorRef: RefObject<RefEditorHandle | null>,
     /** 发送一条斜杠命令（不含 /） */
     send: (text: string) => void,
     /** 清空输入框（从提交列表退回范围时调用） */
@@ -71,8 +71,9 @@ export const useReviewPicker = (
         if (disabled) { setStep(null); return; }
         const handleClickOutside = (event: MouseEvent) => {
             const target = event.target as Node;
+            const editorEl = editorRef.current?.getElement();
             const outsidePanel = panelRef.current && !panelRef.current.contains(target);
-            const outsideInput = inputBoxRef.current && !inputBoxRef.current.contains(target);
+            const outsideInput = editorEl && !editorEl.contains(target);
             if (outsidePanel && outsideInput) setStep(null);
         };
         document.addEventListener('mousedown', handleClickOutside);
@@ -123,7 +124,7 @@ export const useReviewPicker = (
         setStep('commit');
         setIndex(0);
         if (commits === null) vscode.postMessage({ type: 'requestReviewCommits' });
-        inputBoxRef.current?.focus();
+        editorRef.current?.focus();
     };
 
     // 返回上一步：提交列表 → 范围（清掉过滤词，停在「某次提交…」）；范围 → 斜杠命令面板
@@ -149,7 +150,7 @@ export const useReviewPicker = (
         }
         // → 等同 Tab：仅在光标已在末尾、不带修饰键、非输入法选字时，否则照常移动光标 / 扩选
         const rightAsTab = e.key === 'ArrowRight' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !composing
-            && (inputValue === '' || (!!inputBoxRef.current && getCaretOffset(inputBoxRef.current) === inputValue.length));
+            && (inputValue === '' || (!!editorRef.current && editorRef.current.getCaret() === inputValue.length));
         if (e.key === 'Tab' || rightAsTab || (e.key === 'Enter' && !e.shiftKey)) {
             if (e.key === 'Enter' && composing) return true;
             e.preventDefault();
