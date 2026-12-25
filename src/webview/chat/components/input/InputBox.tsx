@@ -189,15 +189,16 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
         () => reopenShortcutPanelAtReview()
     );
 
-    // 草稿保护：文字、图片、粘贴附件任一非空即算，每个会话只上报一次。
-    const draftReportedRef = useRef<boolean>(false);
-    const hasDraft = inputValue.length > 0
+    // 草稿保护：文字、图片、粘贴附件任一非空即算；仅在有/无草稿翻转时同步给宿主，
+    // 避免发送或删光后草稿标记残留导致空闲会话无法被自动回收。
+    const lastDraftReportedRef = useRef<boolean>(false);
+    const hasDraft = inputValue.trim().length > 0
         || pendingImages.images.length > 0
         || pendingPastes.pastes.length > 0;
     useEffect(() => {
-        if (!hasDraft || draftReportedRef.current) return;
-        draftReportedRef.current = true;
-        vscode.postMessage({ type: 'sessionDraftActivity' });
+        if (hasDraft === lastDraftReportedRef.current) return;
+        lastDraftReportedRef.current = hasDraft;
+        vscode.postMessage({ type: 'sessionDraftState', hasDraft });
     }, [hasDraft, vscode]);
 
     // ─── 芯片派生（纯文本 → EditorSegment[]） ────────────────────────────────

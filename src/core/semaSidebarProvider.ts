@@ -42,8 +42,8 @@ export interface SessionController {
     createSession(agentMode?: AgentMode): Promise<{ ok: boolean; error?: string }>;
     switchSession(sessionId: string): void;
     closeSession(sessionId: string): Promise<void>;
-    /** 输入框有草稿：该会话不参与「打开后无变化」的自动回收 */
-    markSessionDraft(sessionId: string): void;
+    /** 输入框草稿态同步：有未发送草稿时不参与自动回收；发送或清空后恢复可回收 */
+    setSessionDraft(sessionId: string, hasDraft: boolean): void;
     /** 分支到新聊天：全量复制源会话历史到新会话并以新 tab 打开 */
     branchSession(sessionId: string, beforeMessageUuid?: string): Promise<{ ok: boolean; error?: string }>;
     /** 立即把当前历史落盘（fork 等直接改动历史的操作后调用，不等 idle 的防抖保存） */
@@ -67,7 +67,7 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
     private loadingSessionIds: Set<string> = new Set();
     /** 打开时的内容指纹：条数 + 末条消息 id + 标题；指纹不变 = 打开后没有变化 */
     private sessionBaselines: Map<string, string> = new Map();
-    /** 输入框有草稿的会话（前端首次非空输入时上报），永不作为自动回收对象 */
+    /** 当前输入框有未发送草稿的会话（随前端草稿态实时同步），不作为自动回收对象 */
     private draftSessionIds: Set<string> = new Set();
     /** 打开后有过任务活动的会话（子代理任务开始/结束），同样不参与自动回收 */
     private touchedSessionIds: Set<string> = new Set();
@@ -124,7 +124,7 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
             createSession: (agentMode) => this.createNewSession({ agentMode }),
             switchSession: (sessionId) => this.switchActiveSession(sessionId),
             closeSession: (sessionId) => this.closeSession(sessionId),
-            markSessionDraft: (sessionId) => this.markSessionDraft(sessionId),
+            setSessionDraft: (sessionId, hasDraft) => this.setSessionDraft(sessionId, hasDraft),
             branchSession: (sessionId, beforeMessageUuid) => this.branchToNewChat(sessionId, beforeMessageUuid),
             persistSession: (sessionId) => this.persistSession(sessionId),
             startReview: (wrapper, request) => this.startReview(wrapper, request),
@@ -333,7 +333,7 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
     /**
      * 选一个可回收的会话：优先「打开后没有变化」的（内容指纹仍等于打开时、无任务活动、
      * 无待落盘的保存）；没有则退回最早打开的空闲会话。
-     * 活跃 tab、claw 远程会话、处理中、输入框有草稿的会话一律不回收。
+     * 活跃 tab、claw 远程会话、处理中、有运行中后台任务/长期目标、输入框有未发送草稿的会话一律不回收。
      */
     private findReclaimableSession(excludeId?: string): string | null {
         let idleFallback: string | null = null;
@@ -341,6 +341,7 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
             if (sessionId === excludeId || sessionId === this.activeSessionId || sessionId === CLAW_SESSION_ID) continue;
             if (this.draftSessionIds.has(sessionId)) continue;
             if (wrapper.getCurrentState() !== 'idle') continue;
+            if (wrapper.hasRunningTasks() || wrapper.hasActiveGoal()) continue;
             const baseline = this.sessionBaselines.get(sessionId);
             if (baseline !== undefined && !this.touchedSessionIds.has(sessionId)
                 && !this.saveSessionTimers.has(sessionId) && this.sessionFingerprint(wrapper) === baseline) {
@@ -358,9 +359,13 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
         return `${messages.length}:${last?.uuid ?? last?.id ?? ''}:${wrapper.title}`;
     }
 
-    /** 输入框有草稿：标记后该会话不再参与「打开后无变化」的自动回收 */
-    public markSessionDraft(sessionId: string): void {
-        if (this.sessions.has(sessionId)) this.draftSessionIds.add(sessionId);
+    /** 输入框草稿态同步：有未发送草稿时不参与自动回收；发送或清空后恢复可回收 */
+    public setSessionDraft(sessionId: string, hasDraft: boolean): void {
+        if (!hasDraft) {
+            this.draftSessionIds.delete(sessionId);
+        } else if (this.sessions.has(sessionId)) {
+            this.draftSessionIds.add(sessionId);
+        }
     }
 
     public switchActiveSession(sessionId: string): void {

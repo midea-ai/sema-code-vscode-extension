@@ -120,8 +120,8 @@ export class ChatWebviewProvider {
                     }
                     this.sessionController.closeSession(msg.sessionId);
                 },
-                // 输入框有草稿：该会话不参与「打开后无变化」的自动回收
-                sessionDraftActivity: () => { if (sid) this.sessionController.markSessionDraft(sid); },
+                // 输入框草稿态同步：有未发送草稿时不参与自动回收；发送或清空后恢复可回收
+                sessionDraftState: () => { if (sid) this.sessionController.setSessionDraft(sid, !!msg.hasDraft); },
                 // 语音输入（仅本地 macOS 桌面宿主）：宿主拉起系统 Speech 辅助进程，流式回传识别文本
                 voiceStart: () => {
                     const runId = typeof msg.runId === 'string' && msg.runId ? msg.runId : crypto.randomUUID();

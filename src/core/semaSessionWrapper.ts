@@ -147,6 +147,8 @@ export class SemaSessionWrapper {
     private lastTodos: any[] = [];
     /** 长期目标最新状态（goal:update 同步，session:ready 回填）；null = 无目标 */
     private lastGoal: GoalState | null = null;
+    /** 运行中的后台任务 id 集合（task:start / task:transfer 加入，task:end 移除） */
+    private runningTaskIds: Set<string> = new Set();
     /** 本轮异常标记（用户中断 / 会话报错 / 输入撤回） */
     private turnAbnormal = false;
     /** 本轮主代理是否已产出最终正文结论（非工具调用且文本非空） */
@@ -363,6 +365,16 @@ export class SemaSessionWrapper {
 
     public getCurrentState(): 'idle' | 'processing' {
         return this.currentState;
+    }
+
+    /** 是否有正在运行的后台任务（Shell / SubAgent / MCPTool） */
+    public hasRunningTasks(): boolean {
+        return this.runningTaskIds.size > 0;
+    }
+
+    /** 是否有运行中的长期目标（/goal）：自动续轮间隔短暂 idle 时也不应被自动回收 */
+    public hasActiveGoal(): boolean {
+        return this.lastGoal?.status === 'running';
     }
 
     public isReady(): boolean {
@@ -1047,10 +1059,12 @@ export class SemaSessionWrapper {
 
     private setupTaskListeners(): void {
         this.session.on<TaskStartData>('task:start', (data) => {
+            if (data?.taskId) this.runningTaskIds.add(data.taskId);
             this.callbacks.onTaskStart?.(this.sessionId, data);
         });
 
         this.session.on<TaskTransferData>('task:transfer', (data) => {
+            if (data?.taskId) this.runningTaskIds.add(data.taskId);
             this.callbacks.onTaskStart?.(this.sessionId, data);
         });
 
@@ -1059,6 +1073,7 @@ export class SemaSessionWrapper {
         });
 
         this.session.on<TaskEndData>('task:end', (data) => {
+            if (data?.taskId) this.runningTaskIds.delete(data.taskId);
             this.callbacks.onTaskEnd?.(this.sessionId, data);
 
             if (data.summary) {
@@ -1341,6 +1356,7 @@ export class SemaSessionWrapper {
             this.streamingToolMap.clear();
             this.taskAgentMap.clear();
             this.pendingTaskUpdates.clear();
+            this.runningTaskIds.clear();
                 this.callbacks = {};
         } catch (error) {
             console.error('Error disposing SemaSessionWrapper:', error);

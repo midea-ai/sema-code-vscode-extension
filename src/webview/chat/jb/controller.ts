@@ -55,7 +55,7 @@ export class Controller {
     private fileChangeTimers = new Map<string, ReturnType<typeof setTimeout>>();
     /** 打开时的内容指纹（对齐 semaSidebarProvider）：条数 + 末条消息 id + 标题。 */
     private sessionBaselines = new Map<string, string>();
-    /** 输入框有草稿的会话（对齐 semaSidebarProvider.draftSessionIds）。 */
+    /** 当前输入框有未发送草稿的会话（对齐 semaSidebarProvider.draftSessionIds）。 */
     private draftSessionIds = new Set<string>();
     /** 打开后有过任务活动的会话（对齐 semaSidebarProvider.touchedSessionIds）。 */
     private touchedSessionIds = new Set<string>();
@@ -166,8 +166,13 @@ export class Controller {
             case 'loadHistorySession': await this.loadHistorySession(msg.session); break;
             case 'switchSession': if (sid) { this.activeSessionId = sid; this.core.setActiveSession(sid); this.reportState(); } break;
             case 'closeSession': this.closeSession(sid); break;
-            // 输入框有草稿：该会话不参与「打开后无变化」的自动回收
-            case 'sessionDraftActivity': if (sid && this.sessions.has(sid)) this.draftSessionIds.add(sid); break;
+            // 输入框草稿态同步：有未发送草稿时不参与自动回收；发送或清空后恢复可回收
+            case 'sessionDraftState':
+                if (sid) {
+                    if (!msg.hasDraft) this.draftSessionIds.delete(sid);
+                    else if (this.sessions.has(sid)) this.draftSessionIds.add(sid);
+                }
+                break;
             case 'webviewSessionReady':
                 this.sessions.get(sid ?? '')?.wrapper.sendInitialState();
                 // 文件变更面板以 core 的会话基线为准：挂载即拉一次整表
@@ -410,13 +415,14 @@ export class Controller {
 
     /**
      * 选一个可回收的会话（对齐 semaSidebarProvider.findReclaimableSession）：优先「打开后没有变化」的；
-     * 没有则退回最早打开的空闲会话。活跃 tab、处理中、输入框有草稿的会话一律不回收。
+     * 没有则退回最早打开的空闲会话。活跃 tab、处理中、有运行中后台任务/长期目标、输入框有未发送草稿的会话一律不回收。
      */
     private findReclaimableSession(excludeId?: string): string | null {
         let idleFallback: string | null = null;
         for (const [sid, entry] of this.sessions) {
             if (sid === excludeId || sid === this.activeSessionId || this.draftSessionIds.has(sid)) continue;
             if (entry.wrapper.getCurrentState() !== 'idle') continue;
+            if (entry.wrapper.hasRunningTasks() || entry.wrapper.hasActiveGoal()) continue;
             const baseline = this.sessionBaselines.get(sid);
             if (baseline !== undefined && !this.touchedSessionIds.has(sid)
                 && !this.saveTimers.has(sid) && this.sessionFingerprint(entry.wrapper) === baseline) {
