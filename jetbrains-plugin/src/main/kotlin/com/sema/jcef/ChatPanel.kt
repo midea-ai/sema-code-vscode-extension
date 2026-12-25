@@ -79,6 +79,8 @@ class ChatPanel(project: Project) : Disposable {
         BrowserContextMenu.install(browser)
         // 撤销/重做/删词等快捷键从 IDE keymap 抢回给输入框（详见 JcefKeyForwarder）
         JcefKeyForwarder.install(browser, this)
+        // 兜底 JCEF OSR 下 IME 取消合成（如拼音按 Esc）残留带下划线预编辑文本的问题
+        JcefImeFix.install(browser, this)
         // 工具窗口收起再打开后，CEF 内部 dpr 可能滞留在错误值（整页放大）→ 显示当帧重同步屏幕 scale
         OsrRepaintFix.install(browser, this)
         // ToolWindow 收起或切换隐藏时自动停录，避免后台静默收音（对齐 VSCode onDidChangeVisibility）
