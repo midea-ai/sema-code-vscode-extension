@@ -6,6 +6,7 @@
     "order": 20
   },
   "kind": "system",
+  "strategy": "tarball",
   "source": {
     "repo": "VoltAgent/awesome-design-md",
     "ref": "f263c872e7ca1d41581cfee762df0017ce9018cc",

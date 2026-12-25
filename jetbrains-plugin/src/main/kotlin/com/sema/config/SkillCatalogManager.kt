@@ -7,23 +7,17 @@ import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.diagnostic.logger
 import semacore.SemaCore
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
 import java.nio.file.Files
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.zip.ZipInputStream
 
 /**
  * Skill 市场（JB 版）：1:1 移植 VSCode 端 src/managers/SkillCatalogManager.ts。
  *   - 资源由 build.gradle.kts 的 syncSkillAssets 从主工程 resources/skills 同步到插件资源 assets/skills，
  *     jar 内无法列目录，另由 genSkillIndex 生成 assets/skills-index.json（全部文件相对路径）
  *   - 本地目录形式 <id>/（含 SKILL.md，可选 card.json）：安装 = 按清单逐个拷贝
- *   - 远程配置形式 <id>.json（card + source）：安装 = 从 GitHub 拉 zip 包取子目录
+ *   - 远程配置形式 <id>.json（card + source）：安装 = 复用 GitHubFetch 从 GitHub 拉取目标子目录
  *   - 安装目标：用户级 ~/.sema/skills/<id> 或项目级 <project>/.sema/skills/<id>；同名目录存在即视为已安装
  *   - card.defaultInstall 的技能首次打开工具窗口时自动装到用户级，已处理 id 持久化（用户卸载后不再重装）；
  *     升级后首次打开按插件资源覆盖用户级已有目录（见 syncDefaultSkills，由 BuiltinResourcesSync 调度）
@@ -33,16 +27,12 @@ class SkillCatalogManager {
     private val log = logger<SkillCatalogManager>()
     private val gson = Gson()
     private val props = PropertiesComponent.getInstance()
-    /** 进行中的 zip 下载：同仓库同 ref 的并行安装共享一次下载 */
-    private val inflightZips = ConcurrentHashMap<String, CompletableFuture<ByteArray>>()
 
     companion object {
         private const val ASSETS_DIR = "assets/skills"
         private const val INDEX_PATH = "assets/skills-index.json"
         private const val DEFAULT_SKILLS_INSTALLED_KEY = "sema.defaultSkillsInstalled"
-        /** 远程资源包大小上限 */
-        private const val ZIP_MAX = 100 * 1024 * 1024
-        private const val TIMEOUT_MS = 60_000
+        private const val MAX_TARBALL_BYTES = 100 * 1024 * 1024
 
         fun instance(): SkillCatalogManager =
             com.intellij.openapi.application.ApplicationManager.getApplication().getService(SkillCatalogManager::class.java)
@@ -56,11 +46,15 @@ class SkillCatalogManager {
         val defaultInstall: Boolean? = null,
     )
 
-    /** ref 不填时用 HEAD；第三方仓库建议钉死 commit，内容不可变 */
-    private data class RemoteSource(val repo: String, val ref: String, val path: String)
-
     /** files：本地目录形式下目录内全部文件的相对路径 */
-    private data class SkillRes(val id: String, val card: Card, val skillName: String, val files: List<String>? = null, val source: RemoteSource? = null)
+    private data class SkillRes(
+        val id: String,
+        val card: Card,
+        val skillName: String,
+        val files: List<String>? = null,
+        val source: GitHubSource? = null,
+        val strategy: GitHubFetchStrategy = GitHubFetchStrategy.TARBALL,
+    )
 
     // 资源随插件打包不可变，扫描一次即可
     private val resources: List<SkillRes> by lazy { scan() }
@@ -85,19 +79,6 @@ class SkillCatalogManager {
             order = obj.get("order")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asDouble,
             defaultInstall = obj.get("defaultInstall")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean,
         )
-    }
-
-    private fun parseRemoteSource(v: JsonObject?): RemoteSource? {
-        if (v == null) return null
-        val repo = v.optStr("repo") ?: return null
-        if (!Regex("^[\\w.-]+/[\\w.-]+$").matches(repo)) return null
-        val refEl = v.get("ref")
-        val ref = if (refEl == null || refEl.isJsonNull || (refEl.isJsonPrimitive && refEl.asString == "")) "HEAD"
-                  else v.optStr("ref") ?: return null
-        if (!Regex("^[\\w./-]+$").matches(ref)) return null
-        val path = v.optStr("path") ?: return null
-        if (path.isEmpty() || path.contains("..")) return null
-        return RemoteSource(repo, ref, path.trim('/'))
     }
 
     /** SKILL.md frontmatter 兜底解析：card.json 缺失时取 name/description 当展示文案 */
@@ -142,9 +123,10 @@ class SkillCatalogManager {
         // 远程配置形式：顶层 <id>.json
         index.filter { !it.contains('/') && it.endsWith(".json") }.forEach { name ->
             val conf = parseJson(readResourceText("$ASSETS_DIR/$name")) ?: return@forEach
-            val source = parseRemoteSource(conf.getAsJsonObject("source")) ?: return@forEach
+            val source = GitHubFetch.parseGitHubSource(conf.get("source")?.takeIf { it.isJsonObject }?.asJsonObject, "HEAD") ?: return@forEach
             val skillName = conf.optStr("skillName")?.trim()?.ifEmpty { null } ?: source.path.substringAfterLast('/')
-            out.add(SkillRes(name.removeSuffix(".json"), parseCard(conf.getAsJsonObject("card")), skillName, source = source))
+            val strategy = GitHubFetch.parseStrategy(conf.optStr("strategy"), GitHubFetchStrategy.TARBALL)
+            out.add(SkillRes(name.removeSuffix(".json"), parseCard(conf.getAsJsonObject("card")), skillName, source = source, strategy = strategy))
         }
         // 组内展示顺序：card.order 小的在前（缺省排最后），同序按 id 字母序
         return out.sortedWith(compareBy<SkillRes> { it.card.order ?: Double.POSITIVE_INFINITY }.thenBy { it.id })
@@ -169,91 +151,35 @@ class SkillCatalogManager {
             "category" to r.card.category,
             "skillName" to r.skillName,
             "repo" to r.source?.repo,
-            "repoUrl" to r.source?.let { "https://github.com/${it.repo}/tree/${it.ref}/${it.path}" },
+            "repoUrl" to r.source?.let { GitHubFetch.githubTreeUrl(it) },
             "installedUser" to skillDir("user", r.id, null).exists(),
             "installedProject" to (!projectRoot.isNullOrEmpty() && skillDir("project", r.id, projectRoot).exists()),
         )
     }
 
-    /** 下载 GitHub 仓库 zip 包（codeload 无 API 限流），跟随重定向；按 repo@ref 去重进行中的请求 */
-    private fun downloadZip(source: RemoteSource): ByteArray {
-        val key = "${source.repo}@${source.ref}"
-        val mine = CompletableFuture<ByteArray>()
-        val task = inflightZips.putIfAbsent(key, mine) ?: mine
-        if (task === mine) {
-            try {
-                mine.complete(fetch("https://codeload.github.com/${source.repo}/zip/${URLEncoder.encode(source.ref, "UTF-8")}", source.repo))
-            } catch (e: Exception) {
-                mine.completeExceptionally(e)
-            } finally {
-                // 完成即移除（成功失败都清，失败后重试会重新下载）
-                inflightZips.remove(key)
-            }
-        }
-        try { return task.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
-    }
-
-    private fun fetch(startUrl: String, repo: String): ByteArray {
-        val deadline = System.currentTimeMillis() + TIMEOUT_MS
-        var url = startUrl
-        repeat(5) {
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = false
-                connectTimeout = TIMEOUT_MS
-                readTimeout = TIMEOUT_MS
-                setRequestProperty("User-Agent", "sema-jetbrains")
-            }
-            try {
-                val code = try { conn.responseCode } catch (e: Exception) { throw IllegalStateException("Download failed ($repo): ${e.message}") }
-                val location = conn.getHeaderField("Location")
-                if (code in 300..399 && location != null) { url = URL(URL(url), location).toString(); return@repeat }
-                if (code != 200) throw IllegalStateException("Download failed ($repo): HTTP $code")
-                val buf = ByteArrayOutputStream()
-                conn.inputStream.use { input ->
-                    val chunk = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(chunk)
-                        if (n < 0) break
-                        if (buf.size() + n > ZIP_MAX) throw IllegalStateException("Skill package too large")
-                        if (System.currentTimeMillis() > deadline) throw IllegalStateException("Download timed out, check your network and retry")
-                        buf.write(chunk, 0, n)
-                    }
-                }
-                return buf.toByteArray()
-            } finally {
-                conn.disconnect()
-            }
-        }
-        throw IllegalStateException("Download failed ($repo): too many redirects")
-    }
-
-    /** 拉取远程技能：先在临时目录解压校验，成功后才替换目标目录（失败不留半截） */
+    /** 拉取远程技能：先在临时目录下载解压校验，成功后才替换目标目录（失败不留半截） */
     private fun fetchRemoteSkill(r: SkillRes, dest: File) {
         val source = r.source!!
-        val bytes = downloadZip(source)
         val tmp = Files.createTempDirectory("sema-skill-").toFile()
         try {
-            val tmpCanonical = tmp.canonicalPath + File.separator
-            var top: String? = null
-            ZipInputStream(bytes.inputStream()).use { zip ->
-                while (true) {
-                    val entry = zip.nextEntry ?: break
-                    // zip 顶层是 <repo>-<ref> 单目录，名字随 ref 形态变化，取首个条目的第一段即可
-                    if (top == null) top = entry.name.substringBefore('/')
-                    val prefix = "$top/${source.path}/"
-                    // 只解压目标子目录，避免整仓落盘
-                    if (entry.isDirectory || !entry.name.startsWith(prefix)) continue
-                    val out = File(tmp, entry.name)
-                    if (!out.canonicalPath.startsWith(tmpCanonical)) continue
-                    out.parentFile.mkdirs()
-                    out.outputStream().use { zip.copyTo(it) }
-                }
-            }
-            val srcDir = top?.let { File(tmp, "$it/${source.path}") }
-            if (srcDir == null || !File(srcDir, "SKILL.md").exists()) throw IllegalStateException("${source.path}/SKILL.md not found in package")
+            val stageDir = File(tmp, "stage")
+            GitHubFetch.fetchGitHubDir(
+                source,
+                stageDir,
+                FetchGitHubDirOptions(
+                    strategy = r.strategy,
+                    maxTarballBytes = MAX_TARBALL_BYTES,
+                    selectFiles = { relFiles ->
+                        if ("SKILL.md" !in relFiles) {
+                            throw IllegalStateException("${source.path}/SKILL.md not found in package")
+                        }
+                        relFiles
+                    },
+                ),
+            )
             dest.deleteRecursively()
-            dest.parentFile.mkdirs()
-            srcDir.copyRecursively(dest, overwrite = true)
+            dest.parentFile?.mkdirs()
+            stageDir.copyRecursively(dest, overwrite = true)
         } finally {
             tmp.deleteRecursively()
         }
