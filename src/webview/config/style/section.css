@@ -73,6 +73,55 @@
     opacity: 0.7;
 }
 
+/* 引导型空状态（图标 + 标题 + 说明/路径 + 操作按钮） */
+.section-empty-guide {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 10px;
+    padding: 56px 20px;
+}
+
+.section-empty-guide-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    background: var(--s-subtle-bg);
+    color: var(--vscode-descriptionForeground);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.section-empty-guide-title {
+    font-size: var(--s-font-lg);
+    font-weight: 500;
+    color: var(--vscode-foreground);
+}
+
+.section-empty-guide-hint {
+    font-size: var(--s-font-base);
+    color: var(--vscode-descriptionForeground);
+    line-height: 1.6;
+    max-width: 380px;
+}
+
+.section-empty-guide-path {
+    margin-top: 4px;
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: var(--s-font-sm);
+    color: var(--vscode-descriptionForeground);
+    opacity: 0.85;
+}
+
+.section-empty-guide .section-btn {
+    margin-top: 4px;
+    padding: 6px 14px;
+    border-radius: var(--s-radius-md);
+}
+
 /* ===== 列表网格 ===== */
 .section-list {
     display: grid;

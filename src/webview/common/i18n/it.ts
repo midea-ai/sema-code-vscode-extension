@@ -386,6 +386,11 @@ export const it: Partial<Record<keyof typeof zh, string>> = {
     'config.design.openSkillMd': 'Apri SKILL.md',
     'config.design.noSkills': 'Nessuna skill di design',
     'config.design.noSystems': 'Nessun design system',
+    'config.design.emptySkillsTitle': 'Nessuna skill di design ancora',
+    'config.design.emptySkillsHint': 'Le skill di design definiscono lo stile e il flusso delle interfacce generate',
+    'config.design.emptySystemsTitle': 'Nessun design system ancora',
+    'config.design.emptySystemsHint': 'I design system forniscono palette di colori e specifiche visive',
+    'config.design.goHub': 'Esplora DesignHub',
     'config.design.tab.systems': 'Design system',
     'config.design.tab.skills': 'Skill di design',
 

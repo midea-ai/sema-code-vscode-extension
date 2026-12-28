@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { VscodeApi } from './types';
 import { getColorByName } from './utils/iconUtils';
-import { RefreshIcon, ExpandArrowIcon, OpenIcon, PlayIcon, TrashIcon, GitHubIcon } from './utils/svgIcons';
+import { RefreshIcon, ExpandArrowIcon, OpenIcon, PlayIcon, TrashIcon, GitHubIcon, SparklesIcon, PaletteIcon } from './utils/svgIcons';
 import { DesignSkillInfo, DesignSystemInfo, DesignSystemColor, CatalogDesignItem, DesignResourceKind } from './types/design';
 import { useT } from '../common/i18n/react';
 import ClampDescription from './ClampDescription';
@@ -379,6 +379,28 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
         );
     };
 
+    const renderEmptyGuide = (
+        icon: React.ReactNode,
+        title: string,
+        hint: string,
+        dirPath: string,
+    ) => (
+        <div className="section-empty-guide">
+            <div className="section-empty-guide-icon">{icon}</div>
+            <div className="section-empty-guide-title">{title}</div>
+            <div className="section-empty-guide-hint">
+                <div>{hint}</div>
+                <div className="section-empty-guide-path">{dirPath}</div>
+            </div>
+            <button
+                className="section-btn primary"
+                onClick={() => setActiveTab('hub')}
+            >
+                {t('config.design.goHub')}
+            </button>
+        </div>
+    );
+
     const renderSkillsList = () => {
         if (skillsLoading) return <div className="section-loading">{t('common.loading')}</div>;
         const isCollapsed = collapsedSections.has(SKILLS_SECTION_KEY);
@@ -396,13 +418,22 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
                         />
                     </div>
                 )}
-                <div className="section-groups">
-                    <div className="section-group section-user">
-                        {renderSectionHeader(t('common.userLevel'), SKILLS_SECTION_PATH, filteredSkills.length, SKILLS_SECTION_KEY)}
-                        {!isCollapsed && (
-                            filteredSkills.length === 0 ? (
-                                <div className="section-empty">{hasQuery ? t('config.design.noMatchSkills') : t('config.design.noSkills')}</div>
-                            ) : (
+                {filteredSkills.length === 0 ? (
+                    hasQuery ? (
+                        <div className="section-empty">{t('config.design.noMatchSkills')}</div>
+                    ) : (
+                        renderEmptyGuide(
+                            <SparklesIcon size={22} strokeWidth={1.6} />,
+                            t('config.design.emptySkillsTitle'),
+                            t('config.design.emptySkillsHint'),
+                            SKILLS_SECTION_PATH,
+                        )
+                    )
+                ) : (
+                    <div className="section-groups">
+                        <div className="section-group section-user">
+                            {renderSectionHeader(t('common.userLevel'), SKILLS_SECTION_PATH, filteredSkills.length, SKILLS_SECTION_KEY)}
+                            {!isCollapsed && (
                                 <div className="section-list">
                                     {filteredSkills.map((skill, index) => {
                                         const itemKey = skill.folderName || String(index);
@@ -418,10 +449,10 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
                                         );
                                     })}
                                 </div>
-                            )
-                        )}
+                            )}
+                        </div>
                     </div>
-                </div>
+                )}
             </div>
         );
     };
@@ -443,20 +474,29 @@ const DesignConfig: React.FC<DesignConfigProps> = ({ vscode }) => {
                         />
                     </div>
                 )}
-                <div className="section-groups">
-                    <div className="section-group section-user">
-                        {renderSectionHeader(t('common.userLevel'), SYSTEMS_SECTION_PATH, filteredSystems.length, SYSTEMS_SECTION_KEY)}
-                        {!isCollapsed && (
-                            filteredSystems.length === 0 ? (
-                                <div className="section-empty">{hasQuery ? t('config.design.noMatchSystems') : t('config.design.noSystems')}</div>
-                            ) : (
+                {filteredSystems.length === 0 ? (
+                    hasQuery ? (
+                        <div className="section-empty">{t('config.design.noMatchSystems')}</div>
+                    ) : (
+                        renderEmptyGuide(
+                            <PaletteIcon size={22} />,
+                            t('config.design.emptySystemsTitle'),
+                            t('config.design.emptySystemsHint'),
+                            SYSTEMS_SECTION_PATH,
+                        )
+                    )
+                ) : (
+                    <div className="section-groups">
+                        <div className="section-group section-user">
+                            {renderSectionHeader(t('common.userLevel'), SYSTEMS_SECTION_PATH, filteredSystems.length, SYSTEMS_SECTION_KEY)}
+                            {!isCollapsed && (
                                 <div className="section-list" style={{ gridTemplateColumns: '1fr' }}>
                                     {renderSystemsItems()}
                                 </div>
-                            )
-                        )}
+                            )}
+                        </div>
                     </div>
-                </div>
+                )}
             </div>
         );
     };
