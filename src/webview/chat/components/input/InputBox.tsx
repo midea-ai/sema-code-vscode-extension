@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback, forwardRef, useImperativeHandle } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback, forwardRef, useImperativeHandle, useContext } from 'react';
 import { VscodeApi, TokenInfo, AgentMode, PermissionLevel, ImageAttachment, SelectedFile, FileItem } from '../../types';
 import Tooltip from '../ui/Tooltip';
 import ProviderLogo, { parseProviderKey, stripProviderSuffix } from '../../../common/ProviderLogo';
@@ -51,6 +51,7 @@ import { isAtBoundary } from './utils/boundary';
 import { ShortcutCommand } from '../../../../utils/command';
 import { REVIEW_COMMAND } from '../../../../utils/review';
 import { useT } from '../../../common/i18n/react';
+import { SessionContext } from '../../SessionContext';
 
 const isJbHost = () => !!(window as any).__SEMA_JB__;
 
@@ -121,6 +122,7 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
     voiceSupported = false
 }, ref) => {
     const t = useT();
+    const sessionId = useContext(SessionContext);
     // 单一真相源：纯文本驱动，@ 文件引用与开头 / 快捷指令芯片全部由 parse() 自动派生
     const [inputValue, setInputValue] = useState<string>('');
     const [selectedCommandIndex, setSelectedCommandIndex] = useState<number>(0);
@@ -604,6 +606,8 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
         const handler = (event: MessageEvent) => {
             const msg = event.data;
             if (msg?.type !== 'insertFileMentions' || !Array.isArray(msg.files)) return;
+            // 多会话常驻挂载：只响应投给本会话的消息
+            if (msg.sessionId && msg.sessionId !== sessionId) return;
             if (disabled) return;
             const items = (msg.files as { path: string; isDirectory?: boolean }[]).filter(f => typeof f.path === 'string' && f.path);
             if (items.length === 0) return;
@@ -633,7 +637,7 @@ const InputBox = forwardRef<InputBoxHandle, InputBoxProps>(({
         };
         window.addEventListener('message', handler);
         return () => window.removeEventListener('message', handler);
-    }, [inputValue, disabled, applyText]);
+    }, [inputValue, disabled, applyText, sessionId]);
 
     const completeShortcut = (text: string) => {
         // /review 不进输入框：清掉已敲的 `/rev…`，直接弹范围面板，选定即发送

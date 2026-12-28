@@ -530,7 +530,8 @@ export class SemaSidebarProvider implements vscode.WebviewViewProvider {
         } catch { /* 视图不可用时仍尝试投递 */ }
         // 首次唤出侧边栏时 webview 还在加载，稍等再发，避免消息丢失
         if (!alreadyResolved) await new Promise(resolve => setTimeout(resolve, 600));
-        this.chatWebviewProvider.postMessage({ type: 'insertFileMentions', files });
+        // 多会话常驻挂载，带上目标会话让前端只投给当前活跃会话的输入框
+        this.chatWebviewProvider.postMessage({ type: 'insertFileMentions', files, sessionId: this.activeSessionId });
     }
 
     /** 设计技能卡片「Demo」：项目 .sema/design 存在时确认删除（旧设计页面不再保留），再新建 Design 会话并自动发送指令 */
