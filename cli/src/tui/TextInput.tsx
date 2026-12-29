@@ -4,6 +4,7 @@ import {
   applyCompletion,
   detectCompletionTrigger,
   filterSlashSuggestions,
+  getDefaultSlashSelectionIndex,
   toFileCompletionItems,
   type CompletionItem,
   type SlashSuggestion,
@@ -278,7 +279,7 @@ export const TextInput: React.FC<TextInputProps> = ({
   const completionItems = useMemo<readonly CompletionItem[]>(() => {
     if (!active || !trigger || dismissedTriggerKey === triggerKey) return [];
     if (trigger.kind === 'slash') {
-      return filterSlashSuggestions(slashSuggestions, trigger.query, 10);
+      return filterSlashSuggestions(slashSuggestions, trigger.query);
     }
     if (!workspaceEntries) return [];
     return toFileCompletionItems(
@@ -293,13 +294,20 @@ export const TextInput: React.FC<TextInputProps> = ({
     workspaceEntries,
   ]);
 
+  const defaultSelectedIndex = useMemo(() => {
+    if (trigger?.kind === 'slash') {
+      return getDefaultSlashSelectionIndex(completionItems, trigger.query);
+    }
+    return 0;
+  }, [completionItems, trigger?.kind, trigger?.query]);
+
   // Reset selection whenever the trigger query changes
   useEffect(() => {
-    setSelectedIndex(0);
+    setSelectedIndex(defaultSelectedIndex);
     if (dismissedTriggerKey && dismissedTriggerKey !== triggerKey) {
       setDismissedTriggerKey('');
     }
-  }, [triggerKey, dismissedTriggerKey]);
+  }, [triggerKey, dismissedTriggerKey, defaultSelectedIndex]);
 
   const completionStateRef = useRef({
     trigger,

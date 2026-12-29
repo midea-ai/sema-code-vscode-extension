@@ -4,6 +4,8 @@ import type { InputBufferState } from './inputBuffer.js';
 
 export type CompletionKind = 'slash' | 'file';
 
+export type SlashCompletionSection = 'skill' | 'command';
+
 export interface SlashSuggestion {
   /** Command/skill name without leading `/`. */
   readonly name: string;
@@ -21,6 +23,9 @@ export interface CompletionItem {
   readonly label: string;
   readonly description?: string;
   readonly badge?: string;
+  readonly section?: SlashCompletionSection;
+  /** Lower rank means stronger query match (0 = exact, 1 = prefix, 2 = alias, 3 = substring, 4 = description). */
+  readonly matchRank?: number;
   readonly insertText: string;
   /** If true, pressing Enter on this slash item executes it immediately. */
   readonly submitOnEnter?: boolean;
@@ -146,17 +151,26 @@ export function buildSlashSuggestions(
   return out;
 }
 
+function slashSectionOf(source: SlashSuggestion['source']): SlashCompletionSection {
+  return source === 'skill' ? 'skill' : 'command';
+}
+
 export function filterSlashSuggestions(
   suggestions: readonly SlashSuggestion[],
   rawQuery: string,
-  limit = 10,
+  limit?: number,
 ): CompletionItem[] {
   const q = rawQuery.trim().toLowerCase();
 
-  const ranked: Array<{ item: SlashSuggestion; rank: number }> = [];
+  const ranked: Array<{
+    item: SlashSuggestion;
+    section: SlashCompletionSection;
+    rank: number;
+  }> = [];
   for (const item of suggestions) {
+    const section = slashSectionOf(item.source);
     if (!q) {
-      ranked.push({ item, rank: 0 });
+      ranked.push({ item, section, rank: 0 });
       continue;
     }
     const name = item.name.toLowerCase();
@@ -164,32 +178,63 @@ export function filterSlashSuggestions(
     const desc = item.description.toLowerCase();
 
     if (name === q) {
-      ranked.push({ item, rank: 0 });
+      ranked.push({ item, section, rank: 0 });
     } else if (name.startsWith(q)) {
-      ranked.push({ item, rank: 1 });
+      ranked.push({ item, section, rank: 1 });
     } else if (aliases.some((a) => a === q || a.startsWith(q))) {
-      ranked.push({ item, rank: 2 });
+      ranked.push({ item, section, rank: 2 });
     } else if (name.includes(q)) {
-      ranked.push({ item, rank: 3 });
+      ranked.push({ item, section, rank: 3 });
     } else if (desc.includes(q)) {
-      ranked.push({ item, rank: 4 });
+      ranked.push({ item, section, rank: 4 });
     }
   }
 
+  // Always keep Skills before Commands, then sort by match rank and name within each section.
   ranked.sort((a, b) => {
+    const sectionDiff =
+      (a.section === 'skill' ? 0 : 1) - (b.section === 'skill' ? 0 : 1);
+    if (sectionDiff !== 0) return sectionDiff;
     if (a.rank !== b.rank) return a.rank - b.rank;
     return a.item.name.localeCompare(b.item.name);
   });
 
-  return ranked.slice(0, limit).map(({ item }) => ({
-    id: `slash:${item.name}`,
+  const sliced = typeof limit === 'number' ? ranked.slice(0, limit) : ranked;
+
+  return sliced.map(({ item, section, rank }) => ({
+    id: `slash:${section}:${item.name}`,
     kind: 'slash',
     label: `/${item.name}`,
     description: item.description,
-    badge: item.source === 'cli' ? undefined : item.source,
+    badge: item.source === 'custom' ? 'custom' : undefined,
+    section,
+    matchRank: rank,
     insertText: item.expectsArgs ? `/${item.name} ` : `/${item.name}`,
     submitOnEnter: !item.expectsArgs,
   }));
+}
+
+/**
+ * Pick the best initial highlight index for slash completions.
+ * - When query is empty, highlights index 0 (first Skill if present, else first Command).
+ * - When query is non-empty, highlights the strongest match across sections so typing a
+ *   command prefix (e.g. `/cl`) won't accidentally default to a weak description match in Skills.
+ */
+export function getDefaultSlashSelectionIndex(
+  items: readonly CompletionItem[],
+  rawQuery: string,
+): number {
+  if (items.length === 0 || !rawQuery.trim()) return 0;
+  let bestIdx = 0;
+  let bestRank = items[0].matchRank ?? Number.MAX_SAFE_INTEGER;
+  for (let i = 1; i < items.length; i++) {
+    const rank = items[i].matchRank ?? Number.MAX_SAFE_INTEGER;
+    if (rank < bestRank) {
+      bestRank = rank;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
 }
 
 export function formatFileMention(
