@@ -1,6 +1,7 @@
 import type { ReviewRequest } from '../features/review/review.js';
 import type { ClipboardWriteResult } from '../platform/clipboard.js';
 import type { OpenExternalResult } from '../platform/openExternal.js';
+import type { ThemeId } from '../render/theme.js';
 import type { SessionController, SystemNoticeLevel } from '../session/types.js';
 
 export interface CommandContext {
@@ -14,6 +15,9 @@ export interface CommandContext {
   resumeSession?(sessionId: string): Promise<void>;
   openModelPanel?(options?: { readonly wizard?: boolean }): void;
   openConfigPanel?(): void;
+  openThemePanel?(): void;
+  setTheme?(themeId: ThemeId): void;
+  getThemeId?(): ThemeId;
   openTasksPanel?(): void;
   openChangesPanel?(): void;
   openTurnsPanel?(): void;

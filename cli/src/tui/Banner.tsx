@@ -6,6 +6,7 @@ import { resolveColor, type ThemePalette } from '../render/theme.js';
 
 /**
  * Exact 5-color cyan/azure palette from the Sema pixel-art SVG.
+ * The Sema logo keeps this fixed brand gradient regardless of the active theme.
  */
 const SEMA_PALETTE: Readonly<Record<string, string>> = {
   A: '#b2f6ff',

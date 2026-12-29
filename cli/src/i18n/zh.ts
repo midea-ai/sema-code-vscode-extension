@@ -10,11 +10,23 @@ export const zhMessages = {
   'common.loading': '加载中…',
 
   // Themes
-  'theme.default': '默认青蓝 (default)',
-  'theme.amber': '琥珀暖金 (amber)',
-  'theme.emerald': '翠绿极客 (emerald)',
-  'theme.violet': '紫罗兰 (violet)',
+  'theme.default': '湖蓝深色 (default)',
+  'theme.light': '湖蓝浅色 (light)',
+  'theme.amber': '暖金暗色 (amber)',
   'theme.mono': '极简单色 (mono)',
+  'theme.panel.title': '终端配色主题',
+  'theme.panel.currentTag': '(当前)',
+  'theme.panel.preview': '效果预览：',
+  'theme.panel.footer': '↑/↓ 选择主题 · Enter 确认切换 · Esc 取消',
+  'theme.preview.userInput': '重构配色系统并支持 /theme 切换',
+  'theme.preview.thinkingTitle': '▾ 思考过程',
+  'theme.preview.thinkingBody': '正在整理统一的主题色板，检查各场景对比度…',
+  'theme.preview.taskBody': '统一 CLI 配色方案与主题切换',
+  'theme.preview.warning': '上下文已达 82%，建议适时压缩',
+  'theme.preview.error': 'MCP 服务连接超时',
+  'theme.preview.codePrefix': '⌘ code: 运行 ',
+  'theme.preview.codeSuffix': ' 验证修改是否通过',
+  'theme.preview.dimBody': '辅助说明与次要提示信息',
 
   // App banner & hints
   'app.noModel': '未配置模型',
@@ -31,6 +43,7 @@ export const zhMessages = {
   'app.placeholder.resume': '请在上方选择要恢复的历史会话（Esc 关闭）…',
   'app.placeholder.model': '请在上方完成模型配置（Esc 关闭）…',
   'app.placeholder.config': '请在上方调整系统配置（Esc 关闭）…',
+  'app.placeholder.theme': '请在上方选择配色主题（Esc 关闭）…',
   'app.placeholder.tasks': '请在上方管理后台任务与子代理（Esc 关闭）…',
   'app.placeholder.changes': '请在上方查看文件变更 Diff 或回退（Esc 关闭）…',
   'app.placeholder.turns': '请在上方选择轮次执行 Fork 或 Branch（Esc 关闭）…',
@@ -58,8 +71,7 @@ export const zhMessages = {
   'status.shortcutsHint': '? for shortcuts',
   'status.interruptHint': 'esc to interrupt',
   'status.shortcuts.line1': '/ 命令 · @ 引用文件 · Ctrl+O 展开/折叠明细',
-  'status.shortcuts.line2': '\\+Enter / Ctrl+J 换行 · Ctrl+C 中断 / 连按两次退出 · Esc 关闭',
-  'status.exitHint': '再按一次 Ctrl+C 退出',
+  'status.shortcuts.line2': '\\+Enter / Ctrl+J 换行 · Ctrl+C 中断 / 退出 · Esc 关闭',
 
   // Bootstrap
   'bootstrap.noHistoryFound': '当前目录暂无可恢复的历史会话，已开启新会话。',
@@ -76,7 +88,7 @@ export const zhMessages = {
   'cmd.help.passthrough':
     '透传给内核的常用命令：/compact、/goal、/quickchat 及自定义命令',
   'cmd.help.shortcuts':
-    '快捷键：\\+Enter 或 Ctrl+J 换行 · Ctrl+O 展开/折叠 · Ctrl+C 中断当前轮 / 连按两次退出',
+    '快捷键：\\+Enter 或 Ctrl+J 换行 · Ctrl+O 展开/折叠 · Ctrl+C 中断当前轮 / 退出',
   'cmd.clear.desc': '清空当前会话与上下文',
   'cmd.compact.desc': '压缩当前对话上下文以释放 Token',
   'cmd.model.desc': '打开模型管理面板或快捷切换当前会话模型',
@@ -88,6 +100,11 @@ export const zhMessages = {
   'cmd.model.switchFailed': '切换模型失败：{error}',
   'cmd.config.desc': '打开系统配置面板（主题、语言、权限、核心开关）',
   'cmd.config.unavailable': '当前模式不支持交互式配置面板。',
+  'cmd.theme.desc': '切换终端配色主题（/theme 打开面板或 /theme <主题名>）',
+  'cmd.theme.status': '当前主题：{theme}\n可选：{options}\n用法：/theme <主题名>',
+  'cmd.theme.invalid': '无效主题 "{value}"，可选值：{options}',
+  'cmd.theme.switched': '已切换主题为：{theme}',
+  'cmd.theme.unavailable': '当前模式不支持切换主题。',
   'cmd.mode.desc': '查看或切换运行模式（Agent / Plan / Design）',
   'cmd.mode.status':
     '当前模式：{mode}\n可选：Agent | Plan | Design\n用法：/mode <模式>',

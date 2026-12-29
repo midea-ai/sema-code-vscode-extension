@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box, Static, Text } from 'ink';
+import { createThemePalette, resolveColor } from '../render/theme.js';
 
 export interface SpikeSummary {
   readonly pkgName: string;
@@ -11,6 +12,7 @@ export interface SpikeSummary {
 }
 
 export const SpikeApp: React.FC<{ readonly summary: SpikeSummary }> = ({ summary }) => {
+  const theme = createThemePalette('default');
   const staticItems = [
     { id: 'runtime', text: `Node ${process.versions.node} (ESM)` },
     {
@@ -28,13 +30,13 @@ export const SpikeApp: React.FC<{ readonly summary: SpikeSummary }> = ({ summary
       <Static items={staticItems}>
         {(item) => (
           <Box key={item.id}>
-            <Text color="green">✓ </Text>
+            <Text color={resolveColor(theme, 'success')}>✓ </Text>
             <Text>{item.text}</Text>
           </Box>
         )}
       </Static>
       <Box marginTop={1}>
-        <Text color="cyan" bold>
+        <Text color={resolveColor(theme, 'accent')} bold>
           {`${summary.pkgName} v${summary.pkgVersion} — Ink 5 + React 18 + sema-core Spike OK`}
         </Text>
       </Box>

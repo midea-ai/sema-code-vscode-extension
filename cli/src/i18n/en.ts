@@ -12,11 +12,23 @@ export const enMessages: Record<I18nKey, string> = {
   'common.loading': 'Loading…',
 
   // Themes
-  'theme.default': 'Default Cyan (default)',
-  'theme.amber': 'Warm Amber (amber)',
-  'theme.emerald': 'Emerald Green (emerald)',
-  'theme.violet': 'Violet (violet)',
+  'theme.default': 'Lake Blue Dark (default)',
+  'theme.light': 'Lake Blue Light (light)',
+  'theme.amber': 'Warm Amber Dark (amber)',
   'theme.mono': 'Minimal Mono (mono)',
+  'theme.panel.title': 'Color Theme',
+  'theme.panel.currentTag': '(current)',
+  'theme.panel.preview': 'Preview:',
+  'theme.panel.footer': '↑/↓ Select theme · Enter Apply · Esc Cancel',
+  'theme.preview.userInput': 'Unify color tokens and add /theme command',
+  'theme.preview.thinkingTitle': '▾ Thought Process',
+  'theme.preview.thinkingBody': 'Unifying the color palette and verifying contrast across UI elements…',
+  'theme.preview.taskBody': 'Implementing unified CLI color themes',
+  'theme.preview.warning': 'Context usage at 82%, consider compacting',
+  'theme.preview.error': 'MCP server connection timed out',
+  'theme.preview.codePrefix': '⌘ code: Run ',
+  'theme.preview.codeSuffix': ' to verify changes',
+  'theme.preview.dimBody': 'Press Enter to apply theme',
 
   // App banner & hints
   'app.noModel': 'No model',
@@ -33,6 +45,7 @@ export const enMessages: Record<I18nKey, string> = {
   'app.placeholder.resume': 'Select a session to resume above (Esc to close)…',
   'app.placeholder.model': 'Manage models above (Esc to close)…',
   'app.placeholder.config': 'Adjust system configuration above (Esc to close)…',
+  'app.placeholder.theme': 'Select a color theme above (Esc to close)…',
   'app.placeholder.tasks': 'Manage background tasks & sub-agents above (Esc to close)…',
   'app.placeholder.changes': 'Inspect file change diffs or revert above (Esc to close)…',
   'app.placeholder.turns': 'Select a turn to Fork or Branch above (Esc to close)…',
@@ -63,8 +76,7 @@ export const enMessages: Record<I18nKey, string> = {
   'status.shortcutsHint': '? for shortcuts',
   'status.interruptHint': 'esc to interrupt',
   'status.shortcuts.line1': '/ commands · @ mention files · Ctrl+O expand/collapse',
-  'status.shortcuts.line2': '\\+Enter / Ctrl+J newline · Ctrl+C interrupt / ×2 exit · Esc dismiss',
-  'status.exitHint': 'Press Ctrl+C again to exit',
+  'status.shortcuts.line2': '\\+Enter / Ctrl+J newline · Ctrl+C interrupt / exit · Esc dismiss',
 
   // Bootstrap
   'bootstrap.noHistoryFound':
@@ -82,7 +94,7 @@ export const enMessages: Record<I18nKey, string> = {
   'cmd.help.passthrough':
     'Core pass-through commands: /compact, /goal, /quickchat, and custom commands',
   'cmd.help.shortcuts':
-    'Shortcuts: \\+Enter or Ctrl+J newline · Ctrl+O expand/collapse · Ctrl+C interrupt / press twice to exit',
+    'Shortcuts: \\+Enter or Ctrl+J newline · Ctrl+O expand/collapse · Ctrl+C interrupt / exit',
   'cmd.clear.desc': 'Clear current session and conversation context',
   'cmd.compact.desc': 'Compact conversation context to free tokens',
   'cmd.model.desc': 'Open interactive model manager or switch session model',
@@ -95,6 +107,11 @@ export const enMessages: Record<I18nKey, string> = {
   'cmd.config.desc': 'Open system configuration panel (theme, lang, permissions, core)',
   'cmd.config.unavailable':
     'Interactive configuration panel is not available in this mode.',
+  'cmd.theme.desc': 'Switch color theme (/theme to pick or /theme <name>)',
+  'cmd.theme.status': 'Current theme: {theme}\nOptions: {options}\nUsage: /theme <name>',
+  'cmd.theme.invalid': 'Invalid theme "{value}". Valid options: {options}',
+  'cmd.theme.switched': 'Switched theme to: {theme}',
+  'cmd.theme.unavailable': 'Theme switching is not available in this mode.',
   'cmd.mode.desc': 'View or switch agent mode (Agent / Plan / Design)',
   'cmd.mode.status':
     'Current mode: {mode}\nOptions: Agent | Plan | Design\nUsage: /mode <mode>',

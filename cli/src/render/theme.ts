@@ -8,7 +8,9 @@ export type ThemeColor =
   | 'warning'
   | 'error'
   | 'diffAdd'
+  | 'diffAddBg'
   | 'diffRemove'
+  | 'diffRemoveBg'
   | 'diffHunk'
   | 'code'
   | 'heading'
@@ -16,123 +18,137 @@ export type ThemeColor =
   | 'string'
   | 'number';
 
-export type ThemeId = 'default' | 'amber' | 'emerald' | 'violet' | 'mono';
+export type ThemeId = 'default' | 'light' | 'amber' | 'mono';
 
 export const THEME_IDS: readonly ThemeId[] = [
   'default',
+  'light',
   'amber',
-  'emerald',
-  'violet',
   'mono',
 ];
 
+export interface ThemeDefinition {
+  readonly id: ThemeId;
+  readonly appearance: 'dark' | 'light';
+  readonly colors: Readonly<Record<ThemeColor, string | undefined>>;
+}
+
 export interface ThemePalette {
   readonly id: ThemeId;
+  readonly appearance: 'dark' | 'light';
   readonly noColor: boolean;
   readonly colors: Readonly<Record<ThemeColor, string | undefined>>;
 }
 
 /**
- * All CLI themes keep primary body text as default terminal white/foreground (`undefined`)
- * and vary highlight, accent, secondary, muted, status, diff, and syntax colors.
+ * Single source of truth for all CLI colors.
+ * Every theme defines a complete, cohesive TrueColor hex palette (UI tokens,
+ * status/diff/syntax colors).
+ * Primary body text always stays `undefined` to respect the terminal's native foreground.
  */
-const THEME_PALETTES: Readonly<
-  Record<ThemeId, Readonly<Record<ThemeColor, string | undefined>>>
-> = {
-  // Default cyan/blue scheme
+export const THEME_DEFINITIONS: Readonly<Record<ThemeId, ThemeDefinition>> = {
+  // Default lake-blue dark theme (brand accent: #58b8e8)
   default: {
-    primary: undefined,
-    secondary: 'white',
-    muted: 'gray',
-    accent: 'cyan',
-    info: 'blue',
-    success: 'green',
-    warning: 'yellow',
-    error: 'red',
-    diffAdd: 'green',
-    diffRemove: 'red',
-    diffHunk: 'cyan',
-    code: 'yellow',
-    heading: 'cyan',
-    keyword: 'magenta',
-    string: 'green',
-    number: 'yellow',
+    id: 'default',
+    appearance: 'dark',
+    colors: {
+      primary: undefined,
+      secondary: '#cbd5e1',
+      muted: '#8b98ab',
+      accent: '#58b8e8',
+      info: '#7dd3fc',
+      success: '#4ade80',
+      warning: '#fbbf24',
+      error: '#f87171',
+      diffAdd: '#4ade80',
+      diffAddBg: '#1b3528',
+      diffRemove: '#f87171',
+      diffRemoveBg: '#3b1d22',
+      diffHunk: '#58b8e8',
+      code: '#93c5fd',
+      heading: '#58b8e8',
+      keyword: '#c4b5fd',
+      string: '#86efac',
+      number: '#fcd34d',
+    },
   },
-  // Warm amber/gold scheme
+
+  // Clean light theme tuned for white/bright terminal backgrounds
+  light: {
+    id: 'light',
+    appearance: 'light',
+    colors: {
+      primary: undefined,
+      secondary: '#334155',
+      muted: '#64748b',
+      accent: '#1682b8',
+      info: '#0369a1',
+      success: '#15803d',
+      warning: '#b45309',
+      error: '#dc2626',
+      diffAdd: '#15803d',
+      diffAddBg: '#dcfce7',
+      diffRemove: '#dc2626',
+      diffRemoveBg: '#fee2e2',
+      diffHunk: '#1682b8',
+      code: '#0f766e',
+      heading: '#1682b8',
+      keyword: '#7c3aed',
+      string: '#15803d',
+      number: '#b45309',
+    },
+  },
+
+  // Warm amber/stone dark theme
   amber: {
-    primary: undefined,
-    secondary: 'white',
-    muted: 'gray',
-    accent: 'yellow',
-    info: 'cyan',
-    success: 'green',
-    warning: 'yellowBright',
-    error: 'red',
-    diffAdd: 'green',
-    diffRemove: 'red',
-    diffHunk: 'yellow',
-    code: 'yellowBright',
-    heading: 'yellow',
-    keyword: 'redBright',
-    string: 'green',
-    number: 'cyan',
+    id: 'amber',
+    appearance: 'dark',
+    colors: {
+      primary: undefined,
+      secondary: '#d6d3d1',
+      muted: '#78716c',
+      accent: '#f59e0b',
+      info: '#fdba74',
+      success: '#84cc16',
+      warning: '#fbbf24',
+      error: '#f87171',
+      diffAdd: '#84cc16',
+      diffAddBg: '#273219',
+      diffRemove: '#f87171',
+      diffRemoveBg: '#3b1f1e',
+      diffHunk: '#f59e0b',
+      code: '#fde68a',
+      heading: '#f59e0b',
+      keyword: '#fb923c',
+      string: '#a3e635',
+      number: '#fcd34d',
+    },
   },
-  // Emerald/terminal green scheme
-  emerald: {
-    primary: undefined,
-    secondary: 'white',
-    muted: 'gray',
-    accent: 'green',
-    info: 'cyan',
-    success: 'greenBright',
-    warning: 'yellow',
-    error: 'red',
-    diffAdd: 'greenBright',
-    diffRemove: 'red',
-    diffHunk: 'green',
-    code: 'cyan',
-    heading: 'greenBright',
-    keyword: 'cyan',
-    string: 'yellow',
-    number: 'magenta',
-  },
-  // Violet/magenta scheme
-  violet: {
-    primary: undefined,
-    secondary: 'white',
-    muted: 'gray',
-    accent: 'magenta',
-    info: 'blueBright',
-    success: 'green',
-    warning: 'yellow',
-    error: 'redBright',
-    diffAdd: 'green',
-    diffRemove: 'redBright',
-    diffHunk: 'magenta',
-    code: 'magentaBright',
-    heading: 'magentaBright',
-    keyword: 'cyan',
-    string: 'green',
-    number: 'yellow',
-  },
-  // Minimal low-saturation monochrome with essential diff/error distinction
+
+  // Minimal low-saturation monochrome with subtle status/diff cues
   mono: {
-    primary: undefined,
-    secondary: 'white',
-    muted: 'gray',
-    accent: 'white',
-    info: 'gray',
-    success: 'white',
-    warning: 'yellow',
-    error: 'red',
-    diffAdd: 'green',
-    diffRemove: 'red',
-    diffHunk: 'gray',
-    code: 'white',
-    heading: 'white',
-    keyword: 'white',
-    string: 'gray',
-    number: 'white',
+    id: 'mono',
+    appearance: 'dark',
+    colors: {
+      primary: undefined,
+      secondary: '#d4d4d8',
+      muted: '#71717a',
+      accent: '#e4e4e7',
+      info: '#a1a1aa',
+      success: '#d4d4d8',
+      warning: '#eab308',
+      error: '#ef4444',
+      diffAdd: '#4ade80',
+      diffAddBg: '#1c2f24',
+      diffRemove: '#f87171',
+      diffRemoveBg: '#351d20',
+      diffHunk: '#a1a1aa',
+      code: '#e4e4e7',
+      heading: '#f4f4f5',
+      keyword: '#e4e4e7',
+      string: '#a1a1aa',
+      number: '#d4d4d8',
+    },
   },
 };
 
@@ -146,7 +162,9 @@ const NO_COLOR_MAP: Readonly<Record<ThemeColor, undefined>> = {
   warning: undefined,
   error: undefined,
   diffAdd: undefined,
+  diffAddBg: undefined,
   diffRemove: undefined,
+  diffRemoveBg: undefined,
   diffHunk: undefined,
   code: undefined,
   heading: undefined,
@@ -155,19 +173,30 @@ const NO_COLOR_MAP: Readonly<Record<ThemeColor, undefined>> = {
   number: undefined,
 };
 
-export function normalizeThemeId(input: unknown): ThemeId {
-  if (typeof input !== 'string') return 'default';
+/**
+ * Strictly parses a theme ID string. Returns `null` when invalid.
+ */
+export function parseThemeId(input: unknown): ThemeId | null {
+  if (typeof input !== 'string') return null;
   const lower = input.trim().toLowerCase();
   if (
     lower === 'default' ||
+    lower === 'light' ||
     lower === 'amber' ||
-    lower === 'emerald' ||
-    lower === 'violet' ||
     lower === 'mono'
   ) {
     return lower;
   }
-  // Legacy values ('auto' | 'dark' | 'light') gracefully map to 'default'
+  return null;
+}
+
+/**
+ * Normalizes any persisted or legacy theme value into a valid `ThemeId`.
+ */
+export function normalizeThemeId(input: unknown): ThemeId {
+  const parsed = parseThemeId(input);
+  if (parsed) return parsed;
+  // Legacy values ('auto' | 'dark' | 'emerald' | 'violet' | unknown) gracefully map to 'default'
   return 'default';
 }
 
@@ -177,10 +206,12 @@ export function createThemePalette(
 ): ThemePalette {
   const noColor = env.NO_COLOR !== undefined && env.NO_COLOR !== '';
   const id = normalizeThemeId(themeId);
+  const def = THEME_DEFINITIONS[id];
   return {
     id,
+    appearance: def.appearance,
     noColor,
-    colors: noColor ? NO_COLOR_MAP : THEME_PALETTES[id],
+    colors: noColor ? NO_COLOR_MAP : def.colors,
   };
 }
 

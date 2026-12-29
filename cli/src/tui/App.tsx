@@ -46,6 +46,7 @@ import {
 import {
   createThemePalette,
   resolveColor,
+  type ThemeId,
   type ThemePalette,
 } from '../render/theme.js';
 import type { ToolRendererRegistry } from '../render/tools/types.js';
@@ -92,6 +93,7 @@ import { SkillsPanel } from './SkillsPanel.js';
 import { StatusBar } from './StatusBar.js';
 import { TasksPanel } from './TasksPanel.js';
 import { TextInput, type TextInputSubmitPayload } from './TextInput.js';
+import { ThemePanel } from './ThemePanel.js';
 import { TodoPanel } from './TodoPanel.js';
 import { SpinnerGlyph } from './ToolBlockView.js';
 import { TurnsPanel } from './TurnsPanel.js';
@@ -102,6 +104,7 @@ type ActivePanel =
   | 'resume'
   | 'model'
   | 'config'
+  | 'theme'
   | 'tasks'
   | 'changes'
   | 'turns'
@@ -286,12 +289,9 @@ export const App: React.FC<AppProps> = ({
   const onClearScreenRef = useRef(onClearScreen);
   onClearScreenRef.current = onClearScreen;
 
-  const [exitHint, setExitHint] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [hasInputDraft, setHasInputDraft] = useState(false);
-  const lastCtrlCAtRef = useRef(0);
-  const exitHintTimerRef = useRef<NodeJS.Timeout | null>(null);
   const prevSessionStateRef = useRef(snapshot.state);
   const processingStartedAtRef = useRef<number | null>(
     snapshot.state === 'processing' ? Date.now() : null,
@@ -433,14 +433,6 @@ export const App: React.FC<AppProps> = ({
     };
   }, [stdout]);
 
-  useEffect(() => {
-    return () => {
-      if (exitHintTimerRef.current) {
-        clearTimeout(exitHintTimerRef.current);
-      }
-    };
-  }, []);
-
   const { staticItems, liveItems } = useMemo(() => {
     const { settled, trailingOpen } = splitSettledCommittedBlocks(
       snapshot.committedBlocks,
@@ -493,6 +485,10 @@ export const App: React.FC<AppProps> = ({
 
   const handleOpenConfigPanel = useCallback(() => {
     setActivePanel('config');
+  }, []);
+
+  const handleOpenThemePanel = useCallback(() => {
+    setActivePanel('theme');
   }, []);
 
   const handleOpenTasksPanel = useCallback(() => {
@@ -1041,6 +1037,9 @@ export const App: React.FC<AppProps> = ({
           resumeSession: onSwitchSession ? handleResumeSession : undefined,
           openModelPanel: modelService ? handleOpenModelPanel : undefined,
           openConfigPanel: handleOpenConfigPanel,
+          openThemePanel: handleOpenThemePanel,
+          setTheme: (themeId: ThemeId) => handleUpdateConfig({ theme: themeId }),
+          getThemeId: () => cliConfig.theme,
           openTasksPanel: handleOpenTasksPanel,
           openChangesPanel: handleOpenChangesPanel,
           openTurnsPanel: handleOpenTurnsPanel,
@@ -1121,6 +1120,9 @@ export const App: React.FC<AppProps> = ({
       handleOpenChangesPanel,
       handleOpenCommandsPanel,
       handleOpenConfigPanel,
+      handleOpenThemePanel,
+      handleUpdateConfig,
+      cliConfig.theme,
       handleOpenCronPanel,
       handleOpenDesignPanel,
       handleOpenGoalPanel,
@@ -1169,18 +1171,7 @@ export const App: React.FC<AppProps> = ({
         return;
       }
 
-      const now = Date.now();
-      if (now - lastCtrlCAtRef.current < 1500) {
-        onRequestExit();
-        return;
-      }
-
-      lastCtrlCAtRef.current = now;
-      setExitHint(true);
-      if (exitHintTimerRef.current) clearTimeout(exitHintTimerRef.current);
-      exitHintTimerRef.current = setTimeout(() => {
-        setExitHint(false);
-      }, 1500);
+      onRequestExit();
     },
     [controller, onRequestExit, snapshot.pendingInteraction, snapshot.state],
   );
@@ -1236,7 +1227,9 @@ export const App: React.FC<AppProps> = ({
         ? t(activeLang, 'app.placeholder.model')
         : activePanel === 'config'
           ? t(activeLang, 'app.placeholder.config')
-          : activePanel === 'tasks'
+          : activePanel === 'theme'
+            ? t(activeLang, 'app.placeholder.theme')
+            : activePanel === 'tasks'
             ? t(activeLang, 'app.placeholder.tasks')
             : activePanel === 'changes'
               ? t(activeLang, 'app.placeholder.changes')
@@ -1458,6 +1451,24 @@ export const App: React.FC<AppProps> = ({
             theme={activeTheme}
             lang={activeLang}
             onUpdateConfig={handleUpdateConfig}
+            onClose={() => setActivePanel('none')}
+          />
+        )}
+
+        {activePanel === 'theme' && (
+          <ThemePanel
+            currentThemeId={cliConfig.theme}
+            theme={activeTheme}
+            lang={activeLang}
+            onSelectTheme={(nextThemeId) => {
+              handleUpdateConfig({ theme: nextThemeId });
+              controller.appendSystemNotice(
+                t(activeLang, 'cmd.theme.switched', {
+                  theme: t(activeLang, `theme.${nextThemeId}`),
+                }),
+                'info',
+              );
+            }}
             onClose={() => setActivePanel('none')}
           />
         )}
@@ -1746,7 +1757,6 @@ export const App: React.FC<AppProps> = ({
           terminalWidth={terminalWidth}
           theme={activeTheme}
           lang={activeLang}
-          exitHint={exitHint}
           shortcutsOpen={shortcutsOpen && activePanel === 'none'}
           hasInputDraft={hasInputDraft}
         />

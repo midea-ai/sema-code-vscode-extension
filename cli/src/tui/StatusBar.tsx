@@ -10,7 +10,6 @@ export interface StatusBarProps {
   readonly terminalWidth: number;
   readonly theme: ThemePalette;
   readonly lang: CliLang;
-  readonly exitHint: boolean;
   readonly shortcutsOpen?: boolean;
   readonly hasInputDraft?: boolean;
 }
@@ -38,7 +37,6 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   terminalWidth,
   theme,
   lang,
-  exitHint,
   shortcutsOpen = false,
   hasInputDraft = false,
 }) => {
@@ -64,11 +62,9 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
   const leftHint = hasInputDraft
     ? ''
-    : exitHint
-      ? t(lang, 'status.exitHint')
-      : snapshot.state === 'processing'
-        ? t(lang, 'status.interruptHint')
-        : t(lang, 'status.shortcutsHint');
+    : snapshot.state === 'processing'
+      ? t(lang, 'status.interruptHint')
+      : t(lang, 'status.shortcutsHint');
 
   const rightPlainText = `${snapshot.permissionLevel} · ${modelText} · ${snapshot.agentMode}${contextPctText ? ` ${contextPctText}` : ''}`;
   const availableWidth = Math.max(0, terminalWidth - 1);
@@ -87,11 +83,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
       >
         <Box flexShrink={1}>
           {leftHint ? (
-            <Text
-              wrap="truncate-end"
-              color={exitHint ? resolveColor(theme, 'warning') : muted}
-              dimColor={!exitHint}
-            >
+            <Text wrap="truncate-end" color={muted}>
               {leftHint}
             </Text>
           ) : null}

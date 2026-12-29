@@ -10,6 +10,7 @@ import {
 } from '../platform/clipboard.js';
 import { openExternal } from '../platform/openExternal.js';
 import { collectGeneratedImages } from '../render/imageArtifacts.js';
+import { parseThemeId, THEME_IDS } from '../render/theme.js';
 import { createCommandRegistry, type CommandRegistry } from './registry.js';
 
 const CMD_DESC_KEYS: Readonly<Record<string, I18nKey>> = {
@@ -18,6 +19,7 @@ const CMD_DESC_KEYS: Readonly<Record<string, I18nKey>> = {
   compact: 'cmd.compact.desc',
   model: 'cmd.model.desc',
   config: 'cmd.config.desc',
+  theme: 'cmd.theme.desc',
   mode: 'cmd.mode.desc',
   permission: 'cmd.permission.desc',
   resume: 'cmd.resume.desc',
@@ -149,6 +151,53 @@ export function createBuiltinCommandRegistry(
         return;
       }
       ctx.openConfigPanel();
+    },
+  });
+
+  registry.register({
+    name: 'theme',
+    aliases: ['themes'],
+    description: t(initialLang, 'cmd.theme.desc'),
+    usage: `/theme [${THEME_IDS.join('|')}]`,
+    execute(args, ctx) {
+      const trimmed = args.trim();
+      if (!trimmed) {
+        if (ctx.openThemePanel) {
+          ctx.openThemePanel();
+          return;
+        }
+        const current = ctx.getThemeId ? ctx.getThemeId() : 'default';
+        ctx.print(
+          t(ctx.lang, 'cmd.theme.status', {
+            theme: t(ctx.lang, `theme.${current}`),
+            options: THEME_IDS.join(' | '),
+          }),
+          'info',
+        );
+        return;
+      }
+      const next = parseThemeId(trimmed);
+      if (!next) {
+        ctx.print(
+          t(ctx.lang, 'cmd.theme.invalid', {
+            value: trimmed,
+            options: THEME_IDS.join(' | '),
+          }),
+          'warning',
+        );
+        return;
+      }
+      if (!ctx.setTheme) {
+        ctx.print(t(ctx.lang, 'cmd.theme.unavailable'), 'warning');
+        return;
+      }
+      ctx.setTheme(next);
+      ctx.print(
+        t(ctx.lang, 'cmd.theme.switched', {
+          theme: t(ctx.lang, `theme.${next}`),
+        }),
+        'info',
+      );
     },
   });
 
