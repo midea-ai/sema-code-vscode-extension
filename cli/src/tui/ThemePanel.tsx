@@ -125,7 +125,7 @@ export const ThemePanel: React.FC<ThemePanelProps> = ({
         </Text>
         <Text wrap="truncate-end">
           <Text color={muted}>{' 4  '}</Text>
-          <Text color={c('diffHunk')}>{'@@ -5,3 +5,4 @@'}</Text>
+          <Text color={accent}>{'@@ -5,3 +5,4 @@'}</Text>
         </Text>
         <Text wrap="truncate-end">
           <Text color={muted}>{' 5 '}</Text>
@@ -184,7 +184,7 @@ export const ThemePanel: React.FC<ThemePanelProps> = ({
           </Text>
 
           <Text wrap="truncate-end">
-            <Text color={c('info')}>{'◎ task: '}</Text>
+            <Text color={accent}>{'◎ task: '}</Text>
             <Text>{t(lang, 'theme.preview.taskBody')}</Text>
           </Text>
 
@@ -207,7 +207,7 @@ export const ThemePanel: React.FC<ThemePanelProps> = ({
 
           <Text wrap="truncate-end">
             <Text>{t(lang, 'theme.preview.codePrefix')}</Text>
-            <Text color={c('code')}>{'`npm test`'}</Text>
+            <Text color={accent}>{'`npm test`'}</Text>
             <Text>{t(lang, 'theme.preview.codeSuffix')}</Text>
           </Text>
 

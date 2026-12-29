@@ -224,7 +224,7 @@ export const UsagePanel: React.FC<UsagePanelProps> = ({
             output: formatUsageTokens(summary.tokens.output),
           })}
         </Text>
-        <Text color={resolveColor(theme, 'info')}>
+        <Text color={resolveColor(theme, 'accent')}>
           {t(lang, 'usage.dailyTrend')}: {sparkline}
         </Text>
         <Box flexDirection="column" marginTop={1}>
@@ -422,7 +422,7 @@ export const UsagePanel: React.FC<UsagePanelProps> = ({
               return (
                 <Text
                   key={r}
-                  color={resolveColor(theme, active ? 'info' : 'muted')}
+                  color={resolveColor(theme, active ? 'accent' : 'muted')}
                   bold={active}
                 >
                   {`${idx + 1}:${r}${idx < USAGE_RANGES.length - 1 ? ' ' : ''}`}

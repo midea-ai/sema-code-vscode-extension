@@ -30,7 +30,7 @@ export const agentToolRenderer: ToolRenderer = {
 
     const badges: ToolBadge[] = [];
     if (meta?.background) {
-      badges.push({ text: '[bg]', tone: 'info' });
+      badges.push({ text: '[bg]', tone: 'accent' });
     }
     if (meta && meta.stepCount > 0) {
       badges.push({

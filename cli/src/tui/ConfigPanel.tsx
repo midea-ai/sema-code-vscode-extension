@@ -269,7 +269,7 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
   const secondary = resolveColor(theme, 'secondary');
   const success = resolveColor(theme, 'success');
   const warning = resolveColor(theme, 'warning');
-  const info = resolveColor(theme, 'info');
+  const info = resolveColor(theme, 'accent');
 
   const windowStart = Math.max(
     0,

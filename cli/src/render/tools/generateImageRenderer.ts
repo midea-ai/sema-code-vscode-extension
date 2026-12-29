@@ -47,9 +47,9 @@ export const generateImageToolRenderer: ToolRenderer = {
     const badges: ToolBadge[] = [];
     if (images.length === 1) {
       const dim = formatImageDimensions(images[0]);
-      if (dim) badges.push({ text: dim, tone: 'info' });
+      if (dim) badges.push({ text: dim, tone: 'accent' });
     } else if (images.length > 1) {
-      badges.push({ text: `${images.length}`, tone: 'info' });
+      badges.push({ text: `${images.length}`, tone: 'accent' });
     }
 
     return {

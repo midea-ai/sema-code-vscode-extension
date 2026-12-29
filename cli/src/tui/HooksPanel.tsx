@@ -526,7 +526,7 @@ export const HooksPanel: React.FC<HooksPanelProps> = ({
         </Box>
       ) : view === 'add' ? (
         <Box flexDirection="column" marginTop={1}>
-          <Text color={resolveColor(theme, 'info')} bold>
+          <Text color={resolveColor(theme, 'accent')} bold>
             {t(lang, 'hooks.add.title')}
           </Text>
           {formFields.map((field, idx) => {
@@ -595,7 +595,7 @@ export const HooksPanel: React.FC<HooksPanelProps> = ({
               {t(lang, 'hooks.field.matcher')}: {selected.matcher || '*'}
             </Text>
           )}
-          <Text color={resolveColor(theme, 'info')}>
+          <Text color={resolveColor(theme, 'accent')}>
             {t(lang, 'hooks.field.command')}: {selected.command}
           </Text>
           {selected.statusReason && (
@@ -646,7 +646,7 @@ export const HooksPanel: React.FC<HooksPanelProps> = ({
             return (
               <Box key={`${entry.id || absIdx}-${absIdx}`} flexDirection="column">
                 {showEventHeader && (
-                  <Text color={resolveColor(theme, 'info')} bold>
+                  <Text color={resolveColor(theme, 'accent')} bold>
                     {entry.event}
                   </Text>
                 )}

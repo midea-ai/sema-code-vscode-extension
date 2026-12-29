@@ -190,7 +190,7 @@ function pushPlainTextWithFileLinks(
       flushPlain();
       spans.push({
         text: candidate,
-        color: 'code',
+        color: 'accent',
         underlineColor: 'muted',
         href,
       });
@@ -247,8 +247,8 @@ function parseInlineMarkdown(
         );
         spans.push(
           href
-            ? { text: code, color: 'code', underlineColor: 'muted', href }
-            : { text: code, color: 'code' },
+            ? { text: code, color: 'accent', underlineColor: 'muted', href }
+            : { text: code, color: 'accent' },
         );
         i = close + 1;
         continue;
@@ -293,7 +293,7 @@ function parseInlineMarkdown(
           if (href) {
             spans.push({
               text: label,
-              color: 'code',
+              color: 'accent',
               underlineColor: 'muted',
               href,
             });
@@ -323,7 +323,7 @@ function parseInlineMarkdown(
         const rawMath = text.slice(i + 1, close);
         spans.push({
           text: renderLatexToUnicode(rawMath),
-          color: 'info',
+          color: 'accent',
         });
         i = close + 1;
         continue;
@@ -402,7 +402,7 @@ export function renderMarkdown(
       result.push({
         spans: [
           { text: '│ ', color: 'accent', bold: true },
-          { text: rendered, color: 'info', bold: true },
+          { text: rendered, color: 'accent', bold: true },
         ],
       });
       continue;
@@ -419,7 +419,7 @@ export function renderMarkdown(
       result.push({
         spans: [
           { text: '│ ', color: 'accent', bold: true },
-          { text: rendered, color: 'info', bold: true },
+          { text: rendered, color: 'accent', bold: true },
         ],
       });
       continue;
@@ -442,7 +442,7 @@ export function renderMarkdown(
         spans: [
           {
             text: `${prefix}${headingMatch[2]}`,
-            color: level <= 2 ? 'heading' : 'primary',
+            color: level <= 2 ? 'accent' : 'primary',
             bold: true,
           },
         ],

@@ -186,13 +186,13 @@ export const Banner: React.FC<BannerProps> = ({
   const stacked = shouldStackBanner(terminalWidth);
   const displayPath = formatBannerPath(workingDir);
   const modelDisplay = model.trim() || t(lang, 'app.noModel');
-  const accentColor = resolveColor(theme, 'accent');
+  const titleColor = resolveColor(theme, 'accent');
   const mutedColor = resolveColor(theme, 'muted');
   const warningColor = resolveColor(theme, 'warning');
 
   const infoBlock = (
     <Box flexDirection="column" flexShrink={1}>
-      <Text bold color={accentColor}>
+      <Text bold color={titleColor}>
         SemaCode CLI {pkgVersion}
         {replayMode ? ' (replay)' : ''}
       </Text>

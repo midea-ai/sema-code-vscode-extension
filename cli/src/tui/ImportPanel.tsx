@@ -468,7 +468,7 @@ export const ImportPanel: React.FC<ImportPanelProps> = ({
           )}
           {visibleItems.length > 0 && (
             <Box marginTop={1}>
-              <Text color={resolveColor(theme, 'info')}>
+              <Text color={resolveColor(theme, 'accent')}>
                 {t(lang, 'import.selectedCount', { count: selectedCount })}
               </Text>
             </Box>

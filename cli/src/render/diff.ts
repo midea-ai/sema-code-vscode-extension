@@ -78,7 +78,17 @@ export function formatDiffBody(
   options: FormatDiffOptions,
 ): RenderBodyView {
   const maxLines = options.maxLines ?? 25;
-  const maxCodeWidth = Math.max(20, options.terminalWidth - 18);
+  // 行号只占单列，宽度按最大行号位数决定
+  let maxLineNo = 0;
+  for (const hunk of diffContent.patch) {
+    maxLineNo = Math.max(
+      maxLineNo,
+      hunk.oldStart + hunk.oldLines - 1,
+      hunk.newStart + hunk.newLines - 1,
+    );
+  }
+  const numWidth = String(Math.max(1, maxLineNo)).length;
+  const maxCodeWidth = Math.max(20, options.terminalWidth - numWidth - 9);
   const allLines: RenderBodyLine[] = [];
 
   for (let hIdx = 0; hIdx < diffContent.patch.length; hIdx++) {
@@ -88,7 +98,7 @@ export function formatDiffBody(
         spans: [
           {
             text: `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@`,
-            color: 'diffHunk',
+            color: 'accent',
             dim: true,
           },
         ],
@@ -103,13 +113,12 @@ export function formatDiffBody(
         : diffContent.diffText
           ? diffContent.diffText.split(/\r?\n/).map((l) => `+${l}`)
           : [];
-
     for (const line of rawLines) {
       const marker = line[0] ?? ' ';
       const code = truncateEnd(line.slice(1), maxCodeWidth);
 
       if (marker === '+') {
-        const gutter = `${' '.repeat(4)} ${String(newNo).padStart(4)} `;
+        const gutter = `${String(newNo).padStart(numWidth)} `;
         newNo++;
         allLines.push({
           spans: [
@@ -118,7 +127,7 @@ export function formatDiffBody(
           ],
         });
       } else if (marker === '-') {
-        const gutter = `${String(oldNo).padStart(4)} ${' '.repeat(4)} `;
+        const gutter = `${String(oldNo).padStart(numWidth)} `;
         oldNo++;
         allLines.push({
           spans: [
@@ -127,7 +136,7 @@ export function formatDiffBody(
           ],
         });
       } else {
-        const gutter = `${String(oldNo).padStart(4)} ${String(newNo).padStart(4)} `;
+        const gutter = `${String(newNo).padStart(numWidth)} `;
         oldNo++;
         newNo++;
         allLines.push({

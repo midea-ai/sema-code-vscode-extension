@@ -113,15 +113,9 @@ export const bashToolRenderer: ToolRenderer = {
     const lines: RenderBodyLine[] = [];
     // Never truncate shell command in permission preview so dangerous flags remain visible
     const cmdLines = (req.title || '').split(/\r?\n/);
-    for (let i = 0; i < cmdLines.length; i++) {
+    for (const cmdLine of cmdLines) {
       lines.push({
-        spans: [
-          {
-            text: i === 0 ? `$ ${cmdLines[i]}` : `  ${cmdLines[i]}`,
-            color: 'code',
-            bold: i === 0,
-          },
-        ],
+        spans: [{ text: cmdLine }],
       });
     }
 

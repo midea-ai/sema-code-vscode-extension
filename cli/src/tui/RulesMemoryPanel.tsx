@@ -404,7 +404,7 @@ export const RulesMemoryPanel: React.FC<RulesMemoryPanelProps> = ({
       {message && (
         <Box marginTop={1}>
           <Text
-            color={resolveColor(theme, message.error ? 'error' : 'info')}
+            color={resolveColor(theme, message.error ? 'error' : 'accent')}
             wrap="truncate-end"
           >
             {truncateEnd(message.text, innerWidth)}

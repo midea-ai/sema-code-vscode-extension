@@ -78,12 +78,12 @@ export const FeedBlockView: React.FC<FeedBlockViewProps> = ({
           {sourceTag && (
             <Box flexDirection="row">
               <Box width={GUTTER_WIDTH} flexShrink={0}>
-                <Text color={resolveColor(theme, 'info')} dimColor>
+                <Text color={accentColor} dimColor>
                   {block.goal ? '◎' : '⏱'}
                 </Text>
               </Box>
               <Box flexGrow={1} flexShrink={1}>
-                <Text color={resolveColor(theme, 'info')} dimColor wrap="wrap">
+                <Text color={accentColor} dimColor wrap="wrap">
                   [{sourceTag}]
                 </Text>
               </Box>
@@ -210,7 +210,7 @@ export const FeedBlockView: React.FC<FeedBlockViewProps> = ({
           ? 'error'
           : block.level === 'warning'
             ? 'warning'
-            : 'info';
+            : 'accent';
       const icon =
         block.level === 'error' ? '✗' : block.level === 'warning' ? '⚠' : 'ℹ';
       return (

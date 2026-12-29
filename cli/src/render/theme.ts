@@ -3,7 +3,6 @@ export type ThemeColor =
   | 'secondary'
   | 'muted'
   | 'accent'
-  | 'info'
   | 'success'
   | 'warning'
   | 'error'
@@ -11,9 +10,6 @@ export type ThemeColor =
   | 'diffAddBg'
   | 'diffRemove'
   | 'diffRemoveBg'
-  | 'diffHunk'
-  | 'code'
-  | 'heading'
   | 'keyword'
   | 'string'
   | 'number';
@@ -56,7 +52,6 @@ export const THEME_DEFINITIONS: Readonly<Record<ThemeId, ThemeDefinition>> = {
       secondary: '#cbd5e1',
       muted: '#8b98ab',
       accent: '#58b8e8',
-      info: '#7dd3fc',
       success: '#4ade80',
       warning: '#fbbf24',
       error: '#f87171',
@@ -64,9 +59,6 @@ export const THEME_DEFINITIONS: Readonly<Record<ThemeId, ThemeDefinition>> = {
       diffAddBg: '#1b3528',
       diffRemove: '#f87171',
       diffRemoveBg: '#3b1d22',
-      diffHunk: '#58b8e8',
-      code: '#93c5fd',
-      heading: '#58b8e8',
       keyword: '#c4b5fd',
       string: '#86efac',
       number: '#fcd34d',
@@ -82,7 +74,6 @@ export const THEME_DEFINITIONS: Readonly<Record<ThemeId, ThemeDefinition>> = {
       secondary: '#334155',
       muted: '#64748b',
       accent: '#1682b8',
-      info: '#0369a1',
       success: '#15803d',
       warning: '#b45309',
       error: '#dc2626',
@@ -90,9 +81,6 @@ export const THEME_DEFINITIONS: Readonly<Record<ThemeId, ThemeDefinition>> = {
       diffAddBg: '#dcfce7',
       diffRemove: '#dc2626',
       diffRemoveBg: '#fee2e2',
-      diffHunk: '#1682b8',
-      code: '#0f766e',
-      heading: '#1682b8',
       keyword: '#7c3aed',
       string: '#15803d',
       number: '#b45309',
@@ -108,7 +96,6 @@ export const THEME_DEFINITIONS: Readonly<Record<ThemeId, ThemeDefinition>> = {
       secondary: '#d6d3d1',
       muted: '#78716c',
       accent: '#f59e0b',
-      info: '#fdba74',
       success: '#84cc16',
       warning: '#fbbf24',
       error: '#f87171',
@@ -116,9 +103,6 @@ export const THEME_DEFINITIONS: Readonly<Record<ThemeId, ThemeDefinition>> = {
       diffAddBg: '#273219',
       diffRemove: '#f87171',
       diffRemoveBg: '#3b1f1e',
-      diffHunk: '#f59e0b',
-      code: '#fde68a',
-      heading: '#f59e0b',
       keyword: '#fb923c',
       string: '#a3e635',
       number: '#fcd34d',
@@ -134,7 +118,6 @@ export const THEME_DEFINITIONS: Readonly<Record<ThemeId, ThemeDefinition>> = {
       secondary: '#d4d4d8',
       muted: '#71717a',
       accent: '#e4e4e7',
-      info: '#a1a1aa',
       success: '#d4d4d8',
       warning: '#eab308',
       error: '#ef4444',
@@ -142,9 +125,6 @@ export const THEME_DEFINITIONS: Readonly<Record<ThemeId, ThemeDefinition>> = {
       diffAddBg: '#1c2f24',
       diffRemove: '#f87171',
       diffRemoveBg: '#351d20',
-      diffHunk: '#a1a1aa',
-      code: '#e4e4e7',
-      heading: '#f4f4f5',
       keyword: '#e4e4e7',
       string: '#a1a1aa',
       number: '#d4d4d8',
@@ -157,7 +137,6 @@ const NO_COLOR_MAP: Readonly<Record<ThemeColor, undefined>> = {
   secondary: undefined,
   muted: undefined,
   accent: undefined,
-  info: undefined,
   success: undefined,
   warning: undefined,
   error: undefined,
@@ -165,9 +144,6 @@ const NO_COLOR_MAP: Readonly<Record<ThemeColor, undefined>> = {
   diffAddBg: undefined,
   diffRemove: undefined,
   diffRemoveBg: undefined,
-  diffHunk: undefined,
-  code: undefined,
-  heading: undefined,
   keyword: undefined,
   string: undefined,
   number: undefined,

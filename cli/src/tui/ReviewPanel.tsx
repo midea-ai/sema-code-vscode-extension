@@ -236,7 +236,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
   const accent = resolveColor(theme, 'accent');
   const muted = resolveColor(theme, 'muted');
   const warning = resolveColor(theme, 'warning');
-  const infoColor = resolveColor(theme, 'info');
+  const infoColor = resolveColor(theme, 'accent');
   const contentWidth = Math.max(40, terminalWidth - 6);
 
   if (step === 'scope') {

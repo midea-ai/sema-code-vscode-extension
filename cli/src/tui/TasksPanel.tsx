@@ -409,7 +409,7 @@ export const TasksPanel: React.FC<TasksPanelProps> = ({
 
   const accent = resolveColor(theme, 'accent');
   const muted = resolveColor(theme, 'muted');
-  const info = resolveColor(theme, 'info');
+  const info = resolveColor(theme, 'accent');
   const success = resolveColor(theme, 'success');
   const warning = resolveColor(theme, 'warning');
   const errorColor = resolveColor(theme, 'error');

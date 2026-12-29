@@ -303,7 +303,7 @@ export const CronPanel: React.FC<CronPanelProps> = ({
             {formatCronTimestamp(selected.createdAt)}
           </Text>
           {selected.status && selected.nextFireAt.length > 0 && (
-            <Text color={resolveColor(theme, 'info')}>
+            <Text color={resolveColor(theme, 'accent')}>
               {t(lang, 'cron.detail.upcoming')}:{' '}
               {selected.nextFireAt
                 .slice(0, 3)

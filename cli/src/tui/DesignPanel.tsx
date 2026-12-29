@@ -258,7 +258,7 @@ export const DesignPanel: React.FC<DesignPanelProps> = ({
 
       {(searchMode || query) && (
         <Box marginTop={0}>
-          <Text color={resolveColor(theme, 'info')}>
+          <Text color={resolveColor(theme, 'accent')}>
             {t(lang, 'design.searchLabel')}: {query}
             {searchMode ? '▌' : ''}
           </Text>
@@ -375,7 +375,7 @@ export const DesignPanel: React.FC<DesignPanelProps> = ({
             {selectedSkill.description || t(lang, 'res.noDesc')}
           </Text>
           {selectedSkill.filePath && (
-            <Text color={resolveColor(theme, 'info')} wrap="truncate-end">
+            <Text color={resolveColor(theme, 'accent')} wrap="truncate-end">
               {t(lang, 'design.detail.path')}: {selectedSkill.filePath}
             </Text>
           )}
@@ -395,7 +395,7 @@ export const DesignPanel: React.FC<DesignPanelProps> = ({
             {selectedSystem.description || t(lang, 'res.noDesc')}
           </Text>
           {selectedSystem.filePath && (
-            <Text color={resolveColor(theme, 'info')} wrap="truncate-end">
+            <Text color={resolveColor(theme, 'accent')} wrap="truncate-end">
               {t(lang, 'design.detail.path')}: {selectedSystem.filePath}
             </Text>
           )}

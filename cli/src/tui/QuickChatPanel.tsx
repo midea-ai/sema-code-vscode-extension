@@ -117,7 +117,7 @@ export const QuickChatPanel: React.FC<QuickChatPanelProps> = ({
 
   const accent = resolveColor(theme, 'accent');
   const muted = resolveColor(theme, 'muted');
-  const info = resolveColor(theme, 'info');
+  const info = resolveColor(theme, 'accent');
   const innerWidth = Math.max(36, terminalWidth - 6);
 
   return (

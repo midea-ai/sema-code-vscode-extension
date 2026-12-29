@@ -229,7 +229,7 @@ export const GoalPanel: React.FC<GoalPanelProps> = ({
 
       {statusMessage && (
         <Box marginTop={1}>
-          <Text color={resolveColor(theme, 'info')} wrap="wrap">
+          <Text color={resolveColor(theme, 'accent')} wrap="wrap">
             ℹ {statusMessage}
           </Text>
         </Box>

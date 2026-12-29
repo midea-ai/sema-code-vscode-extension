@@ -104,7 +104,7 @@ export const PlanExitPrompt: React.FC<PlanExitPromptProps> = ({
 
   const accent = resolveColor(theme, 'accent');
   const muted = resolveColor(theme, 'muted');
-  const info = resolveColor(theme, 'info');
+  const info = resolveColor(theme, 'accent');
 
   return (
     <Box

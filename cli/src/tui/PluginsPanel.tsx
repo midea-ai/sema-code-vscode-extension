@@ -587,7 +587,7 @@ export const PluginsPanel: React.FC<PluginsPanelProps> = ({
             {']'}
           </Text>
           {tab === 'market' && (
-            <Text color={resolveColor(theme, 'info')}>
+            <Text color={resolveColor(theme, 'accent')}>
               {'  '}
               {t(lang, 'plugins.installScope', { scope: installScope })}
             </Text>
@@ -633,7 +633,7 @@ export const PluginsPanel: React.FC<PluginsPanelProps> = ({
         </Box>
       ) : view === 'add_market' ? (
         <Box flexDirection="column" marginTop={1}>
-          <Text color={resolveColor(theme, 'info')} bold>
+          <Text color={resolveColor(theme, 'accent')} bold>
             {t(lang, 'plugins.addMarket.title')}
           </Text>
           <Box>
@@ -686,7 +686,7 @@ export const PluginsPanel: React.FC<PluginsPanelProps> = ({
         </Box>
       ) : view === 'manage_markets' ? (
         <Box flexDirection="column" marginTop={1}>
-          <Text color={resolveColor(theme, 'info')} bold>
+          <Text color={resolveColor(theme, 'accent')} bold>
             {t(lang, 'plugins.markets.title', { count: marketplaces.length })}
           </Text>
           {marketplaces.length === 0 ? (
@@ -728,7 +728,7 @@ export const PluginsPanel: React.FC<PluginsPanelProps> = ({
               {truncateEnd(selectedInstalled.description, innerWidth)}
             </Text>
           )}
-          <Text color={resolveColor(theme, 'info')}>
+          <Text color={resolveColor(theme, 'accent')}>
             {t(lang, 'plugins.detail.components')}:{' '}
             {summarizePluginComponents(selectedInstalled.components) || '-'}
           </Text>
