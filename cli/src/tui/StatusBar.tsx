@@ -2,8 +2,15 @@ import React from 'react';
 import { Box, Text } from 'ink';
 import { t, type CliLang } from '../i18n/index.js';
 import { displayWidth } from '../render/terminalText.js';
-import type { SessionSnapshot } from '../session/types.js';
+import type { SessionSnapshot, SystemNoticeLevel } from '../session/types.js';
 import { resolveColor, type ThemeColor, type ThemePalette } from '../render/theme.js';
+
+export type StatusBarNoticeLevel = SystemNoticeLevel | 'success';
+
+export interface StatusBarNotice {
+  readonly text: string;
+  readonly level?: StatusBarNoticeLevel;
+}
 
 export interface StatusBarProps {
   readonly snapshot: SessionSnapshot;
@@ -12,6 +19,7 @@ export interface StatusBarProps {
   readonly lang: CliLang;
   readonly shortcutsOpen?: boolean;
   readonly hasInputDraft?: boolean;
+  readonly notice?: StatusBarNotice | null;
 }
 
 /**
@@ -39,6 +47,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   lang,
   shortcutsOpen = false,
   hasInputDraft = false,
+  notice = null,
 }) => {
   const muted = resolveColor(theme, 'muted');
 
@@ -60,15 +69,25 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   const contextPctText = formatContextUsagePercent(snapshot.usage);
   const modelText = snapshot.model || t(lang, 'app.noModel');
 
-  const leftHint = hasInputDraft
-    ? ''
-    : snapshot.state === 'processing'
-      ? t(lang, 'status.interruptHint')
-      : t(lang, 'status.shortcutsHint');
+  const activeNotice = !hasInputDraft && notice?.text ? notice : null;
+  const leftText = activeNotice
+    ? activeNotice.text
+    : hasInputDraft
+      ? ''
+      : snapshot.state === 'processing'
+        ? t(lang, 'status.interruptHint')
+        : t(lang, 'status.shortcutsHint');
+  const leftColor = activeNotice
+    ? activeNotice.level === 'error'
+      ? resolveColor(theme, 'error')
+      : activeNotice.level === 'warning'
+        ? resolveColor(theme, 'warning')
+        : muted
+    : muted;
 
   const rightPlainText = `${snapshot.permissionLevel} · ${modelText} · ${snapshot.agentMode}${contextPctText ? ` ${contextPctText}` : ''}`;
   const availableWidth = Math.max(0, terminalWidth - 1);
-  const leftWidth = displayWidth(leftHint);
+  const leftWidth = displayWidth(leftText);
   const rightWidth = displayWidth(rightPlainText);
   const requiredGap = leftWidth > 0 ? 2 : 0;
   const showRight = leftWidth + requiredGap + rightWidth <= availableWidth;
@@ -82,9 +101,9 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         gap={2}
       >
         <Box flexShrink={1}>
-          {leftHint ? (
-            <Text wrap="truncate-end" color={muted}>
-              {leftHint}
+          {leftText ? (
+            <Text wrap="truncate-end" color={leftColor}>
+              {leftText}
             </Text>
           ) : null}
         </Box>

@@ -10,6 +10,11 @@ export interface CommandContext {
   readonly workingDir: string;
   readonly lang: 'zh' | 'en';
   print(message: string, level?: SystemNoticeLevel): void;
+  /**
+   * Shows an ephemeral notice in the status bar without writing into the
+   * conversation scrollback. Cleared on new user input or after a short timeout.
+   */
+  notify?(message: string, level?: SystemNoticeLevel | 'success'): void;
   requestExit(): void;
   openResumePicker?(): void;
   resumeSession?(sessionId: string): Promise<void>;

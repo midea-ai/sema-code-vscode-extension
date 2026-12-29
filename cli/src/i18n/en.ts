@@ -144,8 +144,7 @@ export const enMessages: Record<I18nKey, string> = {
   'cmd.handoff.desc': 'Generate handoff doc and continue in a fresh session',
   'cmd.copy.desc': 'Copy the latest AI reply to clipboard',
   'cmd.copy.noReply': 'No assistant reply available to copy yet.',
-  'cmd.copy.copiedReply':
-    'Copied latest assistant reply ({chars} chars via {method}).',
+  'cmd.copy.copiedReply': '✓ Copied latest reply ({chars} chars)',
   'cmd.copy.failed': 'Failed to write to clipboard: {error}',
   'cmd.exit.desc': 'Exit sema-code gracefully',
 

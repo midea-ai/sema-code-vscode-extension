@@ -657,25 +657,35 @@ export function createBuiltinCommandRegistry(
     description: t(initialLang, 'cmd.copy.desc'),
     usage: '/copy',
     async execute(_args, ctx) {
+      const emitNotice = (
+        msg: string,
+        level: 'info' | 'success' | 'warning' | 'error',
+      ) => {
+        if (ctx.notify) {
+          ctx.notify(msg, level);
+        } else {
+          ctx.print(msg, level === 'success' ? 'info' : level);
+        }
+      };
+
       const snap = ctx.session.getSnapshot();
       const reply = getLatestAssistantReply(snap);
       if (!reply) {
-        ctx.print(t(ctx.lang, 'cmd.copy.noReply'), 'warning');
+        emitNotice(t(ctx.lang, 'cmd.copy.noReply'), 'warning');
         return;
       }
 
       const writeFn = ctx.writeClipboard ?? writeClipboard;
       const res = await writeFn(reply);
       if (!res.ok) {
-        ctx.print(t(ctx.lang, 'cmd.copy.failed', { error: res.error }), 'error');
+        emitNotice(t(ctx.lang, 'cmd.copy.failed', { error: res.error }), 'error');
         return;
       }
-      ctx.print(
+      emitNotice(
         t(ctx.lang, 'cmd.copy.copiedReply', {
           chars: reply.length,
-          method: res.method,
         }),
-        'info',
+        'success',
       );
     },
   });

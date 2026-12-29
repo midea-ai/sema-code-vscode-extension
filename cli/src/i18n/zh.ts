@@ -133,8 +133,7 @@ export const zhMessages = {
   'cmd.handoff.desc': '生成交接文档并自动在新会话继续',
   'cmd.copy.desc': '复制最近一条 AI 回复全文',
   'cmd.copy.noReply': '当前会话暂无可复制的 AI 回复。',
-  'cmd.copy.copiedReply':
-    '已复制最近 AI 回复全文（{chars} 字符，经由 {method}）。',
+  'cmd.copy.copiedReply': '✓ 已复制最近回复（{chars} 字符）',
   'cmd.copy.failed': '写入剪贴板失败：{error}',
   'cmd.exit.desc': '优雅退出 sema-code',
 

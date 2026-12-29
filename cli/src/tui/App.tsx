@@ -90,7 +90,11 @@ import {
   type RulesMemoryTab,
 } from './RulesMemoryPanel.js';
 import { SkillsPanel } from './SkillsPanel.js';
-import { StatusBar } from './StatusBar.js';
+import {
+  StatusBar,
+  type StatusBarNotice,
+  type StatusBarNoticeLevel,
+} from './StatusBar.js';
 import { TasksPanel } from './TasksPanel.js';
 import { TextInput, type TextInputSubmitPayload } from './TextInput.js';
 import { ThemePanel } from './ThemePanel.js';
@@ -292,6 +296,8 @@ export const App: React.FC<AppProps> = ({
   const [expanded, setExpanded] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [hasInputDraft, setHasInputDraft] = useState(false);
+  const [statusNotice, setStatusNotice] = useState<StatusBarNotice | null>(null);
+  const statusNoticeTimerRef = useRef<NodeJS.Timeout | null>(null);
   const prevSessionStateRef = useRef(snapshot.state);
   const processingStartedAtRef = useRef<number | null>(
     snapshot.state === 'processing' ? Date.now() : null,
@@ -306,6 +312,56 @@ export const App: React.FC<AppProps> = ({
       repaintGen: prev.repaintGen + 1,
     }));
   }, []);
+
+  const clearStatusNotice = useCallback(() => {
+    if (statusNoticeTimerRef.current) {
+      clearTimeout(statusNoticeTimerRef.current);
+      statusNoticeTimerRef.current = null;
+    }
+    setStatusNotice(null);
+  }, []);
+
+  const showStatusNotice = useCallback(
+    (text: string, level: StatusBarNoticeLevel = 'info') => {
+      if (statusNoticeTimerRef.current) {
+        clearTimeout(statusNoticeTimerRef.current);
+        statusNoticeTimerRef.current = null;
+      }
+      setStatusNotice({ text, level });
+      const durationMs =
+        level === 'error' || level === 'warning' ? 5000 : 3000;
+      statusNoticeTimerRef.current = setTimeout(() => {
+        statusNoticeTimerRef.current = null;
+        setStatusNotice(null);
+      }, durationMs);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (activePanel !== 'none') {
+      clearStatusNotice();
+    }
+  }, [activePanel, clearStatusNotice]);
+
+  useEffect(() => {
+    return () => {
+      if (statusNoticeTimerRef.current) {
+        clearTimeout(statusNoticeTimerRef.current);
+        statusNoticeTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleDraftChange = useCallback(
+    (hasDraft: boolean) => {
+      setHasInputDraft(hasDraft);
+      if (hasDraft) {
+        clearStatusNotice();
+      }
+    },
+    [clearStatusNotice],
+  );
 
   // Track turn transitions for terminal bell notification
   useEffect(() => {
@@ -1024,6 +1080,7 @@ export const App: React.FC<AppProps> = ({
   const handleSubmit = useCallback(
     async (payload: TextInputSubmitPayload) => {
       const { text, pastes } = payload;
+      clearStatusNotice();
 
       if (pastes.length === 0) {
         const dispatchResult = await commands.dispatch(text, {
@@ -1032,6 +1089,7 @@ export const App: React.FC<AppProps> = ({
           workingDir: snapshot.workingDir,
           lang: activeLang,
           print: (msg, level) => controller.appendSystemNotice(msg, level),
+          notify: showStatusNotice,
           requestExit: onRequestExit,
           openResumePicker: transcriptStore ? handleOpenResumePicker : undefined,
           resumeSession: onSwitchSession ? handleResumeSession : undefined,
@@ -1110,11 +1168,13 @@ export const App: React.FC<AppProps> = ({
       activeLang,
       agentsService,
       browserService,
+      clearStatusNotice,
       commands,
       commandsService,
       controller,
       cronService,
       designService,
+      showStatusNotice,
       handleOpenAgentsPanel,
       handleOpenBrowserPanel,
       handleOpenChangesPanel,
@@ -1696,7 +1756,7 @@ export const App: React.FC<AppProps> = ({
         />
         {snapshot.agentMode === 'Design' && (
           <Box paddingX={1}>
-            <Text color={resolveColor(activeTheme, 'info')} wrap="truncate-end">
+            <Text color={resolveColor(activeTheme, 'accent')} wrap="truncate-end">
               {t(activeLang, 'app.designModeHint')}
             </Text>
           </Box>
@@ -1725,7 +1785,7 @@ export const App: React.FC<AppProps> = ({
         )}
         {showHandoffHint && (
           <Box paddingX={1}>
-            <Text color={resolveColor(activeTheme, 'info')} wrap="truncate-end">
+            <Text color={resolveColor(activeTheme, 'accent')} wrap="truncate-end">
               {t(activeLang, 'app.handoffSuggestHint', { pct: usagePct })}
             </Text>
           </Box>
@@ -1753,7 +1813,7 @@ export const App: React.FC<AppProps> = ({
               controller.interrupt();
             }
           }}
-          onDraftChange={setHasInputDraft}
+          onDraftChange={handleDraftChange}
           shortcutsOpen={shortcutsOpen}
           onToggleShortcuts={() => setShortcutsOpen((prev) => !prev)}
           onCloseShortcuts={() => setShortcutsOpen(false)}
@@ -1765,6 +1825,7 @@ export const App: React.FC<AppProps> = ({
           lang={activeLang}
           shortcutsOpen={shortcutsOpen && activePanel === 'none'}
           hasInputDraft={hasInputDraft}
+          notice={statusNotice}
         />
       </Box>
     </Box>
