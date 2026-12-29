@@ -107,7 +107,9 @@ export const agentToolRenderer: ToolRenderer = {
 
     // Reviewer sub-agent expands its final markdown review directly (matching AgentBlock.tsx)
     if (isReviewerAgent(meta?.agentType) || ctx.expanded) {
-      const mdLines = renderMarkdown(rawText, Math.max(24, ctx.terminalWidth - 8));
+      const mdLines = renderMarkdown(rawText, Math.max(24, ctx.terminalWidth - 8), {
+        workingDir: ctx.workingDir,
+      });
       const limit = isReviewerAgent(meta?.agentType) && !ctx.expanded ? 60 : 120;
       const visible = mdLines.slice(0, limit);
       const omitted = mdLines.length - visible.length;

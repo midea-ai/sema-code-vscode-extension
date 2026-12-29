@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box, Text } from 'ink';
+import { formatTerminalHyperlink } from '../render/fileLinks.js';
 import { resolveColor, type ThemePalette } from '../render/theme.js';
 import type { RenderBodyLine, RenderBodyView } from '../render/tools/types.js';
 
@@ -20,7 +21,11 @@ export const StyledLines: React.FC<{
               bold={span.bold}
               dimColor={span.dim}
             >
-              {span.text}
+              {formatTerminalHyperlink(
+                span.text,
+                span.href,
+                resolveColor(theme, span.underlineColor),
+              )}
             </Text>
           ))}
         </Text>
@@ -67,7 +72,11 @@ export const ToolBodyView: React.FC<{
                 bold={span.bold}
                 dimColor={span.dim}
               >
-                {span.text}
+                {formatTerminalHyperlink(
+                span.text,
+                span.href,
+                resolveColor(theme, span.underlineColor),
+              )}
               </Text>
             ))}
           </Text>

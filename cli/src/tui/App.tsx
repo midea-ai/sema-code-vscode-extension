@@ -1528,6 +1528,7 @@ export const App: React.FC<AppProps> = ({
             controller={controller}
             quickChat={snapshot.quickChat}
             terminalWidth={terminalWidth}
+            workingDir={snapshot.workingDir}
             theme={activeTheme}
             lang={activeLang}
             onClose={() => setActivePanel('none')}

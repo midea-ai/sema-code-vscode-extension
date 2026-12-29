@@ -1,5 +1,11 @@
+import { resolveLocalFileUrl } from './fileLinks.js';
 import { renderLatexToUnicode } from './latex.js';
 import type { RenderBodyLine, StyledSpan } from './tools/types.js';
+
+export interface RenderMarkdownOptions {
+  readonly workingDir?: string;
+  readonly fileExists?: (absPath: string) => boolean;
+}
 
 const CODE_KEYWORDS = new Set([
   'const',
@@ -135,14 +141,87 @@ function findInlineMathEnd(text: string, openIdx: number): number {
   return -1;
 }
 
-function parseInlineMarkdown(text: string): StyledSpan[] {
+const BARE_FILE_TOKEN_RE =
+  /(https?:\/\/[^\s)）\]】"'`<>]+)|(file:\/\/\/[^\s)）\]】"'`<>，。、；：！？]+)|((?:~\/|\.\.?\/|\/)?[A-Za-z0-9_.@\-]+(?:\/[A-Za-z0-9_.@\-]+)+\/?(?::\d+(?:(?::\d+)|(?:[-~]\d+))?)?(?:#L\d+(?:-L?\d+)?)?)|([A-Za-z0-9_.\-]+\/)|([A-Za-z0-9_\-]+\.[A-Za-z0-9]{1,10}(?::\d+(?:(?::\d+)|(?:[-~]\d+))?)?(?:#L\d+(?:-L?\d+)?)?)/g;
+
+function pushPlainTextWithFileLinks(
+  spans: StyledSpan[],
+  text: string,
+  options?: RenderMarkdownOptions,
+): void {
+  if (!text) return;
+
+  let lastIndex = 0;
+  let plainBuf = '';
+
+  const flushPlain = () => {
+    if (plainBuf) {
+      spans.push({ text: plainBuf });
+      plainBuf = '';
+    }
+  };
+
+  for (const match of text.matchAll(BARE_FILE_TOKEN_RE)) {
+    const index = match.index ?? 0;
+    const rawToken = match[0];
+
+    if (index > lastIndex) {
+      plainBuf += text.slice(lastIndex, index);
+    }
+
+    // Skip http(s) URLs so path-like segments inside them are never highlighted as local files
+    if (match[1]) {
+      plainBuf += rawToken;
+      lastIndex = index + rawToken.length;
+      continue;
+    }
+
+    const trailingPunctMatch = rawToken.match(/[.,;:]+$/);
+    const trailingPunct = trailingPunctMatch ? trailingPunctMatch[0] : '';
+    const candidate = trailingPunct
+      ? rawToken.slice(0, -trailingPunct.length)
+      : rawToken;
+
+    const href = candidate
+      ? resolveLocalFileUrl(candidate, options?.workingDir, options?.fileExists)
+      : null;
+
+    if (href) {
+      flushPlain();
+      spans.push({
+        text: candidate,
+        color: 'code',
+        underlineColor: 'muted',
+        href,
+      });
+      if (trailingPunct) {
+        plainBuf += trailingPunct;
+      }
+    } else {
+      plainBuf += rawToken;
+    }
+
+    lastIndex = index + rawToken.length;
+  }
+
+  if (lastIndex < text.length) {
+    plainBuf += text.slice(lastIndex);
+  }
+
+  flushPlain();
+}
+
+function parseInlineMarkdown(
+  text: string,
+  options?: RenderMarkdownOptions,
+): StyledSpan[] {
   const spans: StyledSpan[] = [];
   let buf = '';
   let i = 0;
 
   const flushBuf = () => {
     if (buf) {
-      spans.push({ text: buf });
+      pushPlainTextWithFileLinks(spans, buf, options);
       buf = '';
     }
   };
@@ -160,7 +239,17 @@ function parseInlineMarkdown(text: string): StyledSpan[] {
       const close = text.indexOf('`', i + 1);
       if (close > i + 1) {
         flushBuf();
-        spans.push({ text: text.slice(i + 1, close), color: 'code' });
+        const code = text.slice(i + 1, close);
+        const href = resolveLocalFileUrl(
+          code,
+          options?.workingDir,
+          options?.fileExists,
+        );
+        spans.push(
+          href
+            ? { text: code, color: 'code', underlineColor: 'muted', href }
+            : { text: code, color: 'code' },
+        );
         i = close + 1;
         continue;
       }
@@ -184,16 +273,42 @@ function parseInlineMarkdown(text: string): StyledSpan[] {
         const urlClose = text.indexOf(')', labelClose + 2);
         if (urlClose > labelClose + 2) {
           flushBuf();
-          spans.push({
-            text: text.slice(i + 1, labelClose),
-            color: 'accent',
-            bold: true,
-          });
-          spans.push({
-            text: ` (${text.slice(labelClose + 2, urlClose)})`,
-            color: 'muted',
-            dim: true,
-          });
+          const label = text.slice(i + 1, labelClose);
+          const rawUrl = text.slice(labelClose + 2, urlClose);
+          let decodedUrl = rawUrl;
+          try {
+            decodedUrl = decodeURIComponent(rawUrl);
+          } catch {
+            // keep rawUrl
+          }
+          const targetForResolve = decodedUrl.replace(
+            /#(?!L\d+(?:-L?\d+)?$).*$/i,
+            '',
+          );
+          const href = resolveLocalFileUrl(
+            targetForResolve,
+            options?.workingDir,
+            options?.fileExists,
+          );
+          if (href) {
+            spans.push({
+              text: label,
+              color: 'code',
+              underlineColor: 'muted',
+              href,
+            });
+          } else {
+            spans.push({
+              text: label,
+              color: 'accent',
+              bold: true,
+            });
+            spans.push({
+              text: ` (${rawUrl})`,
+              color: 'muted',
+              dim: true,
+            });
+          }
           i = urlClose + 1;
           continue;
         }
@@ -231,6 +346,7 @@ function parseInlineMarkdown(text: string): StyledSpan[] {
 export function renderMarkdown(
   markdown: string,
   terminalWidth = 80,
+  options?: RenderMarkdownOptions,
 ): RenderBodyLine[] {
   const rawLines = markdown.split(/\r?\n/);
   const result: RenderBodyLine[] = [];
@@ -340,7 +456,7 @@ export function renderMarkdown(
       result.push({
         spans: [
           { text: '│ ', color: 'muted', dim: true },
-          ...parseInlineMarkdown(quoteMatch[1]),
+          ...parseInlineMarkdown(quoteMatch[1], options),
         ],
       });
       continue;
@@ -352,7 +468,7 @@ export function renderMarkdown(
       result.push({
         spans: [
           { text: `${bulletMatch[1]}• `, color: 'accent' },
-          ...parseInlineMarkdown(bulletMatch[2]),
+          ...parseInlineMarkdown(bulletMatch[2], options),
         ],
       });
       continue;
@@ -364,13 +480,13 @@ export function renderMarkdown(
       result.push({
         spans: [
           { text: `${orderedMatch[1]}${orderedMatch[2]} `, color: 'accent' },
-          ...parseInlineMarkdown(orderedMatch[3]),
+          ...parseInlineMarkdown(orderedMatch[3], options),
         ],
       });
       continue;
     }
 
-    result.push({ spans: parseInlineMarkdown(rawLine) });
+    result.push({ spans: parseInlineMarkdown(rawLine, options) });
   }
 
   return result;

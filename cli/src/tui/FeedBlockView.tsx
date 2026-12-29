@@ -110,7 +110,7 @@ export const FeedBlockView: React.FC<FeedBlockViewProps> = ({
     case 'assistant': {
       const contentWidth = Math.max(20, terminalWidth - GUTTER_WIDTH);
       const mdLines = block.text
-        ? renderMarkdown(block.text, contentWidth)
+        ? renderMarkdown(block.text, contentWidth, { workingDir })
         : [];
       const rawThinkingLines = block.reasoning
         ? block.reasoning

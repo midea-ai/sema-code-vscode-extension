@@ -13,6 +13,7 @@ export interface QuickChatPanelProps {
   readonly controller: SessionController;
   readonly quickChat: QuickChatEntry | null;
   readonly terminalWidth: number;
+  readonly workingDir?: string;
   readonly theme: ThemePalette;
   readonly lang: CliLang;
   readonly onClose: () => void;
@@ -22,6 +23,7 @@ export const QuickChatPanel: React.FC<QuickChatPanelProps> = ({
   controller,
   quickChat,
   terminalWidth,
+  workingDir,
   theme,
   lang,
   onClose,
@@ -176,7 +178,7 @@ export const QuickChatPanel: React.FC<QuickChatPanelProps> = ({
             </Box>
           )}
           <StyledLines
-            lines={renderMarkdown(quickChat.content, innerWidth)}
+            lines={renderMarkdown(quickChat.content, innerWidth, { workingDir })}
             theme={theme}
           />
         </Box>

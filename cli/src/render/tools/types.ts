@@ -26,6 +26,8 @@ export interface StyledSpan {
   readonly color?: ThemeColor;
   readonly bold?: boolean;
   readonly dim?: boolean;
+  readonly underlineColor?: ThemeColor;
+  readonly href?: string;
 }
 
 export interface RenderBodyLine {

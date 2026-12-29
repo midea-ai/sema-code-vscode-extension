@@ -55,8 +55,10 @@ export const PlanExitPrompt: React.FC<PlanExitPromptProps> = ({
   const renderedPlanLines = useMemo(() => {
     const content = (request.planContent ?? '').trim();
     if (!content) return [];
-    return renderMarkdown(content, Math.max(40, terminalWidth - 6));
-  }, [request.planContent, terminalWidth]);
+    return renderMarkdown(content, Math.max(40, terminalWidth - 6), {
+      workingDir,
+    });
+  }, [request.planContent, terminalWidth, workingDir]);
 
   const hiddenLineCount =
     !showFullPlan && renderedPlanLines.length > PREVIEW_MAX_LINES
