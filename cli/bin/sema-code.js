@@ -8,4 +8,6 @@ if (!Number.isFinite(major) || major < 20) {
   process.exit(1);
 }
 
+process.title = 'semacode';
+
 await import('../dist/main.js');
