@@ -234,7 +234,7 @@ export const ResumePanel: React.FC<ResumePanelProps> = ({
 
   const accent = resolveColor(theme, 'accent');
   const muted = resolveColor(theme, 'muted');
-  const info = resolveColor(theme, 'info');
+  const info = resolveColor(theme, 'accent');
   const warning = resolveColor(theme, 'warning');
   const errorColor = resolveColor(theme, 'error');
   const success = resolveColor(theme, 'success');
@@ -315,38 +315,41 @@ export const ResumePanel: React.FC<ResumePanelProps> = ({
                 lang === 'en'
                   ? `${entry.turnCount} turns`
                   : `${entry.turnCount} 轮`;
+              const metaText = `${relTime} · ${entry.sessionId.slice(0, 8)} · ${turnText}`;
+              const flagsWidth =
+                (isCurrent ? (lang === 'en' ? 10 : 5) : 0) +
+                (wasInterrupted ? (lang === 'en' ? 15 : 7) : 0);
               const titleText = truncateEnd(
                 entry.title || (lang === 'en' ? 'Untitled' : '未命名会话'),
-                Math.max(18, contentWidth - 16),
+                Math.max(
+                  12,
+                  contentWidth - 2 - flagsWidth - metaText.length - 3,
+                ),
               );
 
               return (
-                <Box key={entry.sessionId} flexDirection="column">
-                  <Text wrap="truncate-end">
-                    <Text color={isSelected ? accent : muted} bold={isSelected}>
-                      {isSelected ? '❯ ' : '  '}
-                    </Text>
-                    <Text color={isSelected ? accent : undefined} bold={isSelected}>
-                      {titleText}
-                    </Text>
-                    {isCurrent && (
-                      <Text color={success}>
-                        {lang === 'en' ? ' (current)' : ' (当前)'}
-                      </Text>
-                    )}
-                    {wasInterrupted && (
-                      <Text color={warning}>
-                        {lang === 'en' ? ' ⚠ interrupted' : ' ⚠ 异常中断'}
-                      </Text>
-                    )}
+                <Text key={entry.sessionId} wrap="truncate-end">
+                  <Text color={isSelected ? accent : muted} bold={isSelected}>
+                    {isSelected ? '❯ ' : '  '}
                   </Text>
-                  <Text color={muted} dimColor wrap="truncate-end">
-                    {'    '}
-                    {turnText}
-                    {entry.model ? ` · ${entry.model}` : ''} · {relTime} ·{' '}
-                    {entry.sessionId.slice(0, 8)}
+                  <Text color={isSelected ? accent : undefined} bold={isSelected}>
+                    {titleText}
                   </Text>
-                </Box>
+                  {isCurrent && (
+                    <Text color={success}>
+                      {lang === 'en' ? ' (current)' : ' (当前)'}
+                    </Text>
+                  )}
+                  {wasInterrupted && (
+                    <Text color={warning}>
+                      {lang === 'en' ? ' ⚠ interrupted' : ' ⚠ 异常中断'}
+                    </Text>
+                  )}
+                  <Text color={muted} dimColor>
+                    {' · '}
+                    {metaText}
+                  </Text>
+                </Text>
               );
             })}
             {windowStart + visibleEntries.length < filtered.length && (

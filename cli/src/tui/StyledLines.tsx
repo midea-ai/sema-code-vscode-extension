@@ -40,8 +40,8 @@ export const ToolBodyView: React.FC<{
   readonly showTreeBranch?: boolean;
 }> = ({ body, theme, showTreeBranch = true }) => {
   const mutedColor = resolveColor(theme, 'muted');
-  const firstPrefix = showTreeBranch ? '  ⎿  ' : '  ';
-  const contPrefix = showTreeBranch ? '     ' : '  ';
+  const firstPrefix = showTreeBranch ? '  ⎿  ' : '';
+  const contPrefix = showTreeBranch ? '     ' : '';
 
   const topHint =
     body.truncationHint?.position === 'top' ? body.truncationHint.text : null;
