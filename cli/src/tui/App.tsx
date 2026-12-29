@@ -1220,6 +1220,9 @@ export const App: React.FC<AppProps> = ({
   const showHandoffHint = !showHighUsageHint && shouldSuggestHandoff(snapshot.usage);
   const usagePct = Math.min(100, Math.round(usageRatio * 100));
 
+  const isEmptySession =
+    snapshot.committedBlocks.length === 0 && snapshot.liveBlocks.length === 0;
+
   const placeholderText =
     activePanel === 'resume'
       ? t(activeLang, 'app.placeholder.resume')
@@ -1267,7 +1270,9 @@ export const App: React.FC<AppProps> = ({
                         ? t(activeLang, 'app.placeholder.processing')
                         : needsModelSetup
                           ? t(activeLang, 'app.placeholder.noModel')
-                          : t(activeLang, 'app.placeholder.idle');
+                          : isEmptySession
+                            ? t(activeLang, 'app.placeholder.idle')
+                            : '';
 
   return (
     <Box flexDirection="column">

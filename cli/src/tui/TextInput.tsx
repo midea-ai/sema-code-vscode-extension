@@ -709,7 +709,7 @@ export const TextInput: React.FC<TextInputProps> = ({
         return (
           <Box>
             <Text color={accentColor} bold>
-              ❯{' '}
+              &gt;{' '}
             </Text>
             <Text inverse>{firstChar}</Text>
             <Text color={mutedColor} dimColor>
@@ -726,7 +726,7 @@ export const TextInput: React.FC<TextInputProps> = ({
       return (
         <Box>
           <Text color={accentColor} bold>
-            ❯{' '}
+            &gt;{' '}
           </Text>
           {active ? (
             <>
@@ -747,7 +747,7 @@ export const TextInput: React.FC<TextInputProps> = ({
     return (
       <Box flexDirection="column">
         {lines.map((lineText, idx) => {
-          const prefix = idx === 0 ? '❯ ' : '  ';
+          const prefix = idx === 0 ? '> ' : '  ';
           if (!active || idx !== cursorLine) {
             return (
               <Text key={idx} wrap="wrap">
