@@ -1058,15 +1058,19 @@ export function reduceSessionEvent(
         }
         return true;
       });
+      if (event.data.answers === null) {
+        return {
+          ...prev,
+          pendingQueue: queue,
+          pendingInteraction: queue[0] ?? null,
+        };
+      }
       const notice: FeedBlock = {
         kind: 'system',
         id: nextId('pick-res'),
-        level: event.data.answers === null ? 'warning' : 'info',
+        level: 'info',
         title: 'Form',
-        text:
-          event.data.answers === null
-            ? '已取消表单填写'
-            : `已提交表单：\n${event.data.answers}`,
+        text: `已提交表单：\n${event.data.answers}`,
         timestamp: now,
       };
       return {

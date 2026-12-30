@@ -4,9 +4,10 @@ import { t } from '../i18n/index.js';
 import { formatMediaSize } from '../input/mediaAttachments.js';
 import type { FeedBlock, GoalInputMark, InputSource } from '../session/types.js';
 import { renderMarkdown } from '../render/markdown.js';
-import { formatDisplayPath, truncateEnd } from '../render/terminalText.js';
+import { formatDisplayPath } from '../render/terminalText.js';
 import { resolveColor, type ThemePalette } from '../render/theme.js';
 import type { ToolRendererRegistry } from '../render/tools/types.js';
+import { ExpandHint } from './ExpandHint.js';
 import { StyledLines } from './StyledLines.js';
 import { ToolBlockView } from './ToolBlockView.js';
 
@@ -77,7 +78,18 @@ export const FeedBlockView: React.FC<FeedBlockViewProps> = ({
       const mediaCount = block.attachments?.length ?? 0;
       const mutedColor = resolveColor(theme, 'muted');
       return (
-        <Box flexDirection="column" marginTop={1} marginBottom={1}>
+        <Box
+          flexDirection="column"
+          marginTop={0}
+          marginBottom={1}
+          borderStyle="single"
+          borderTop
+          borderBottom={false}
+          borderLeft={false}
+          borderRight={false}
+          borderColor={mutedColor}
+          borderDimColor
+        >
           {sourceTag && (
             <Box flexDirection="row">
               <Box width={GUTTER_WIDTH} flexShrink={0}>
@@ -88,22 +100,6 @@ export const FeedBlockView: React.FC<FeedBlockViewProps> = ({
               <Box flexGrow={1} flexShrink={1}>
                 <Text color={accentColor} dimColor wrap="wrap">
                   [{sourceTag}]
-                </Text>
-              </Box>
-            </Box>
-          )}
-          {mediaCount > 0 && (
-            <Box flexDirection="row">
-              <Box width={GUTTER_WIDTH} flexShrink={0}>
-                <Text color={accentColor} bold>
-                  {lines.length === 0 ? '>' : ' '}
-                </Text>
-              </Box>
-              <Box flexGrow={1} flexShrink={1}>
-                <Text color={mutedColor}>
-                  {mediaCount === 1
-                    ? `📎 1 media attached (${block.attachments![0].source}, ${formatMediaSize(block.attachments![0].bytes)}, ${block.attachments![0].mediaType})`
-                    : `📎 ${mediaCount} media attached`}
                 </Text>
               </Box>
             </Box>
@@ -122,6 +118,20 @@ export const FeedBlockView: React.FC<FeedBlockViewProps> = ({
               </Box>
             </Box>
           ))}
+          {mediaCount > 0 && (
+            <Box flexDirection="row">
+              <Box width={GUTTER_WIDTH} flexShrink={0}>
+                <Text> </Text>
+              </Box>
+              <Box flexGrow={1} flexShrink={1}>
+                <Text color={mutedColor}>
+                  {mediaCount === 1
+                    ? `📎 1 media attached (${block.attachments![0].source}, ${formatMediaSize(block.attachments![0].bytes)}, ${block.attachments![0].mediaType})`
+                    : `📎 ${mediaCount} media attached`}
+                </Text>
+              </Box>
+            </Box>
+          )}
         </Box>
       );
     }
@@ -136,8 +146,11 @@ export const FeedBlockView: React.FC<FeedBlockViewProps> = ({
       }
 
       return (
-        <Box flexDirection="column" marginTop={0} marginBottom={1}>
-          <Box flexDirection="column" paddingLeft={GUTTER_WIDTH}>
+        <Box flexDirection="row" marginTop={0} marginBottom={1}>
+          <Box width={GUTTER_WIDTH} flexShrink={0}>
+            <Text color={resolveColor(theme, 'primary')}>●</Text>
+          </Box>
+          <Box flexDirection="column" flexGrow={1} flexShrink={1}>
             <StyledLines lines={mdLines} theme={theme} />
           </Box>
         </Box>
@@ -193,52 +206,59 @@ export const FeedBlockView: React.FC<FeedBlockViewProps> = ({
     }
 
     case 'file_reference': {
+      const MAX_COLLAPSED_REFS = 5;
       const muted = resolveColor(theme, 'muted');
-      const accent = resolveColor(theme, 'accent');
-      const labels = block.references.map((ref) => {
-        const display = formatDisplayPath(ref.name, workingDir);
-        return ref.type === 'dir' && !display.endsWith('/')
-          ? `${display}/`
-          : display;
-      });
-      const summaryText = truncateEnd(
-        labels.join(', '),
-        Math.max(24, terminalWidth - 20),
-      );
+      const items = block.references
+        .map((ref) => {
+          const content = (ref.content ?? '').trim();
+          if (content) return content;
+          const display = formatDisplayPath(ref.name, workingDir);
+          return ref.type === 'dir' && !display.endsWith('/')
+            ? `${display}/`
+            : display;
+        })
+        .filter((line) => line.length > 0);
+      if (items.length === 0) {
+        return null;
+      }
+      const visibleItems = expanded
+        ? items
+        : items.slice(0, MAX_COLLAPSED_REFS);
+      const hiddenCount = items.length - visibleItems.length;
       return (
-        <Box flexDirection="column" marginTop={0} marginBottom={1}>
-          <Box flexDirection="row">
-            <Text color={accent}>📎 </Text>
-            <Box flexGrow={1} flexShrink={1}>
-              <Text wrap="truncate-end">
-                <Text color={muted}>
-                  {lang === 'en'
-                    ? `Referenced (${block.references.length}): `
-                    : `引用文件 (${block.references.length}): `}
+        <Box
+          flexDirection="column"
+          marginTop={0}
+          marginBottom={1}
+          paddingLeft={GUTTER_WIDTH}
+        >
+          {visibleItems.map((line, idx) => (
+            <Box key={`${block.id}-${idx}`} flexDirection="row">
+              <Box width={2} flexShrink={0}>
+                <Text color={muted} dimColor>
+                  ⎿
                 </Text>
-                <Text color={resolveColor(theme, 'secondary')}>{summaryText}</Text>
-              </Text>
+              </Box>
+              <Box flexGrow={1} flexShrink={1}>
+                <Text color={muted} dimColor wrap="wrap">
+                  {line}
+                </Text>
+              </Box>
             </Box>
-          </Box>
-          {expanded && (
-            <Box flexDirection="column" paddingLeft={GUTTER_WIDTH}>
-              {block.references.map((ref, idx) => {
-                const display = formatDisplayPath(ref.name, workingDir);
-                const firstLine = (ref.content ?? '')
-                  .trim()
-                  .split(/\r?\n/)[0]
-                  ?.trim();
-                return (
-                  <Text key={`${block.id}-${idx}`} color={muted} dimColor wrap="truncate-end">
-                    {ref.type === 'dir' ? '📁' : '📄'} {display}
-                    {firstLine
-                      ? ` — ${truncateEnd(firstLine, Math.max(16, terminalWidth - display.length - 12))}`
-                      : ''}
+          ))}
+          {hiddenCount > 0 ? (
+            <Box flexDirection="row">
+              <Box width={2} flexShrink={0} />
+              <Box flexGrow={1} flexShrink={1}>
+                <Text wrap="truncate-end">
+                  <Text color={muted} dimColor>
+                    {`… show more ${hiddenCount}`}
                   </Text>
-                );
-              })}
+                  <ExpandHint expanded={false} mode="expand-only" theme={theme} prefix=" " />
+                </Text>
+              </Box>
             </Box>
-          )}
+          ) : null}
         </Box>
       );
     }

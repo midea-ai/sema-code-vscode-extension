@@ -1386,8 +1386,14 @@ export const App: React.FC<AppProps> = ({
         answers,
         pending.id,
       );
+      if (answers === null) {
+        showStatusNotice(
+          activeLang === 'en' ? 'Form cancelled' : '已取消表单填写',
+          'warning',
+        );
+      }
     },
-    [controller, snapshot.pendingInteraction],
+    [activeLang, controller, showStatusNotice, snapshot.pendingInteraction],
   );
 
   const handlePlanExitRespond = useCallback(

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Text, useStdin, useStdout } from 'ink';
+import { ExpandHint } from './ExpandHint.js';
 import {
   applyCompletion,
   detectCompletionTrigger,
@@ -1030,8 +1031,11 @@ export const TextInput: React.FC<TextInputProps> = ({
       }
       return (
         <Box paddingX={1}>
-          <Text color={mutedColor} wrap="truncate-end">
-            ▸ 📎 {count} media attached  (ctrl+o to expand)
+          <Text wrap="truncate-end">
+            <Text color={mutedColor}>
+              ▸ 📎 {count} media attached
+            </Text>
+            <ExpandHint expanded={false} mode="toggle" theme={theme} prefix="  " />
           </Text>
         </Box>
       );
@@ -1048,9 +1052,7 @@ export const TextInput: React.FC<TextInputProps> = ({
             {idx + 1}. {item.source} · {formatMediaSize(item.bytes)} · {item.mediaType}
           </Text>
         ))}
-        <Text color={mutedColor} dimColor>
-          (ctrl+o to collapse)
-        </Text>
+        <ExpandHint expanded={true} mode="toggle" theme={theme} />
       </Box>
     );
   };
@@ -1064,7 +1066,7 @@ export const TextInput: React.FC<TextInputProps> = ({
               &gt;{' '}
             </Text>
             <Text inverse> </Text>
-            <Text color={resolveColor(theme, 'warning')}>
+            <Text color={mutedColor} dimColor>
               press esc again to rewind
             </Text>
           </Box>
@@ -1165,18 +1167,7 @@ export const TextInput: React.FC<TextInputProps> = ({
         />
       ) : null}
       {mediaAttachments.length > 0 ? (
-        <Box
-          flexDirection="column"
-          borderStyle="single"
-          borderTop
-          borderBottom={false}
-          borderLeft={false}
-          borderRight={false}
-          borderColor={mutedColor}
-          borderDimColor
-        >
-          {renderMediaBar()}
-        </Box>
+        <Box flexDirection="column">{renderMediaBar()}</Box>
       ) : null}
       <Box
         flexDirection="column"

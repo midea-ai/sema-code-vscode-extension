@@ -696,7 +696,7 @@ export function renderMarkdown(
     if (bulletMatch) {
       result.push({
         spans: [
-          { text: `${bulletMatch[1]}• `, color: 'accent' },
+          { text: `${bulletMatch[1]}- `, color: 'accent' },
           ...parseInlineMarkdown(bulletMatch[2], options),
         ],
       });

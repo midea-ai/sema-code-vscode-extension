@@ -393,6 +393,9 @@ export const ModelPanel: React.FC<ModelPanelProps> = ({
         });
         setModelData(updated);
         onModelListChanged(updated);
+        if (role === 'main') {
+          await onSwitchSessionModel(fullName);
+        }
         setBanner({
           tone: 'success',
           text: t(lang, role === 'main' ? 'model.msg.mainSet' : 'model.msg.quickSet', {
@@ -406,7 +409,14 @@ export const ModelPanel: React.FC<ModelPanelProps> = ({
         setBusy(false);
       }
     },
-    [lang, modelData.taskConfig.main, modelData.taskConfig.quick, modelService, onModelListChanged],
+    [
+      lang,
+      modelData.taskConfig.main,
+      modelData.taskConfig.quick,
+      modelService,
+      onModelListChanged,
+      onSwitchSessionModel,
+    ],
   );
 
   const handleDeleteConfirm = useCallback(
@@ -669,22 +679,6 @@ export const ModelPanel: React.FC<ModelPanelProps> = ({
       return;
     }
     if (key.return && selectedModel) {
-      setBusy(true);
-      void onSwitchSessionModel(selectedModel)
-        .then(() => {
-          setBanner({
-            tone: 'success',
-            text: t(lang, 'model.msg.switched', { name: selectedModel }),
-          });
-        })
-        .catch((err) => {
-          const msg = err instanceof Error ? err.message : String(err);
-          setBanner({ tone: 'error', text: msg });
-        })
-        .finally(() => setBusy(false));
-      return;
-    }
-    if (input === 'm' && selectedModel) {
       void handleSetTaskRole('main', selectedModel);
       return;
     }

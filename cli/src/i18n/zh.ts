@@ -35,7 +35,7 @@ export const zhMessages = {
     '尚未配置可用模型。输入 /model 打开模型管理向导，或直接按 Enter 立即添加模型。',
   'app.noModelSubmitHint':
     '当前未配置可用模型，已为你打开模型添加向导（也可输入 /model 管理模型）。',
-  'app.working': ' 思考中…',
+  'app.working': ' Working…',
   'app.highUsageWarning':
     '⚠ 上下文占用已达 {pct}%，建议输入 /compact 压缩上下文或 /handoff 交接到新会话',
   'app.handoffSuggestHint':
@@ -167,7 +167,7 @@ export const zhMessages = {
   'model.tag.quick': '快速',
   'model.tag.host': '内置',
   'model.footer.list':
-    '↑/↓ 移动 · Enter 切换会话模型 · m 设主模型 · q 设快速模型 · a 新增 · e 编辑 · d 删除 · Esc 关闭',
+    '↑/↓ 移动 · Enter 设为主模型 · q 设快速模型 · a 新增 · e 编辑 · d 删除 · Esc 关闭',
   'model.footer.provider': '↑/↓ 选择厂商 · Enter 下一步 · Esc 返回',
   'model.footer.form':
     '↑/↓ 切换字段 · Enter 编辑/切换 · f 拉取模型列表 · t 测试连通性 · s 保存 · Esc 返回',
@@ -184,7 +184,7 @@ export const zhMessages = {
   'model.field.contextLength': '上下文窗口',
   'model.field.unset': '(未填写)',
   'model.msg.switched': '已切换当前会话模型为 {name}',
-  'model.msg.mainSet': '已将主模型设为主用：{name}',
+  'model.msg.mainSet': '已切换主模型为：{name}',
   'model.msg.quickSet': '已将快速模型设为：{name}',
   'model.msg.saved': '模型已保存：{name}',
   'model.msg.deleted': '已删除模型：{name}',

@@ -85,7 +85,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         : muted
     : muted;
 
-  const rightPlainText = `${snapshot.permissionLevel} · ${modelText} · ${snapshot.agentMode}${contextPctText ? ` ${contextPctText}` : ''}`;
+  const rightPlainText = `${snapshot.agentMode} · ${modelText} · ${snapshot.permissionLevel}${contextPctText ? ` ${contextPctText}` : ''}`;
   const availableWidth = Math.max(0, terminalWidth - 1);
   const leftWidth = displayWidth(leftText);
   const rightWidth = displayWidth(rightPlainText);
@@ -110,9 +110,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         {showRight ? (
           <Box flexShrink={0}>
             <Text wrap="truncate-end">
-              <Text color={resolveColor(theme, permTone)}>
-                {snapshot.permissionLevel}
-              </Text>
+              <Text color={muted}>{snapshot.agentMode}</Text>
               <Text color={muted}> · </Text>
               <Text
                 color={snapshot.model ? muted : resolveColor(theme, 'warning')}
@@ -120,7 +118,9 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                 {modelText}
               </Text>
               <Text color={muted}> · </Text>
-              <Text color={muted}>{snapshot.agentMode}</Text>
+              <Text color={resolveColor(theme, permTone)}>
+                {snapshot.permissionLevel}
+              </Text>
               {contextPctText ? (
                 <Text
                   color={resolveColor(theme, usageTone)}

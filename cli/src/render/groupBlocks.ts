@@ -144,6 +144,22 @@ export function isAskToolBlock(block: ToolFeedBlock): boolean {
   );
 }
 
+export function isCancelledAskToolBlock(block: FeedBlock): boolean {
+  if (block.kind !== 'tool' || !isAskToolBlock(block)) return false;
+  const title = (block.tool.title || '').trim().toLowerCase();
+  const content =
+    typeof block.tool.content === 'string'
+      ? block.tool.content.trim().toLowerCase()
+      : '';
+  return (
+    title === 'user cancelled' ||
+    title === 'cancelled' ||
+    content === 'user cancelled' ||
+    block.tool.status === 'denied' ||
+    block.tool.status === 'interrupted'
+  );
+}
+
 export function getMcpServerFromBlock(block: FeedBlock): string | null {
   if (block.kind !== 'tool') return null;
   if (isToolFailureStatus(block)) return null;
@@ -280,6 +296,11 @@ export function groupFeedBlocks(
   let run: ToolFeedBlock[] = [];
 
   for (const block of blocks) {
+    // Skip cancelled ask_form / pick_option records so "ask_form(User Cancelled)" is hidden
+    if (isCancelledAskToolBlock(block)) {
+      continue;
+    }
+
     if (
       block.kind === 'tool' &&
       (isGroupableToolBlock(block) ||

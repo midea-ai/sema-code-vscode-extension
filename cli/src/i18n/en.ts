@@ -179,7 +179,7 @@ export const enMessages: Record<I18nKey, string> = {
   'model.tag.quick': 'quick',
   'model.tag.host': 'builtin',
   'model.footer.list':
-    '↑/↓ move · Enter switch · m set main · q set quick · a add · e edit · d delete · Esc close',
+    '↑/↓ move · Enter set main · q set quick · a add · e edit · d delete · Esc close',
   'model.footer.provider': '↑/↓ select provider · Enter next · Esc back',
   'model.footer.form':
     '↑/↓ field · Enter edit/cycle · f fetch models · t test API · s save · Esc back',
