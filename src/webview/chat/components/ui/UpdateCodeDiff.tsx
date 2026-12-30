@@ -162,6 +162,8 @@ const applyWordDiffOverlay = (
   return out;
 };
 
+const MAX_CONTEXT_LINES = 2;
+
 const processPatchToRows = (diffContent: DiffContent): RenderRow[] => {
   const rows: RenderRow[] = [];
 
@@ -172,6 +174,7 @@ const processPatchToRows = (diffContent: DiffContent): RenderRow[] => {
 
     let currentOldLine = hunk.oldStart;
     let currentNewLine = hunk.newStart;
+    const hunkRows: RenderRow[] = [];
 
     hunk.lines.forEach((line) => {
       if (line.startsWith('\\ No newline')) return;
@@ -180,13 +183,26 @@ const processPatchToRows = (diffContent: DiffContent): RenderRow[] => {
       const content = line.slice(1);
 
       if (marker === '-') {
-        rows.push({ type: 'removed', oldLineNumber: currentOldLine++, content });
+        hunkRows.push({ type: 'removed', oldLineNumber: currentOldLine++, content });
       } else if (marker === '+') {
-        rows.push({ type: 'added', newLineNumber: currentNewLine++, content });
+        hunkRows.push({ type: 'added', newLineNumber: currentNewLine++, content });
       } else {
-        rows.push({ type: 'context', oldLineNumber: currentOldLine++, newLineNumber: currentNewLine++, content });
+        hunkRows.push({ type: 'context', oldLineNumber: currentOldLine++, newLineNumber: currentNewLine++, content });
       }
     });
+
+    const firstChangeIdx = hunkRows.findIndex((r) => r.type === 'added' || r.type === 'removed');
+    if (firstChangeIdx !== -1) {
+      let lastChangeIdx = hunkRows.length - 1;
+      while (lastChangeIdx > firstChangeIdx && hunkRows[lastChangeIdx].type === 'context') {
+        lastChangeIdx--;
+      }
+      const start = Math.max(0, firstChangeIdx - MAX_CONTEXT_LINES);
+      const end = Math.min(hunkRows.length, lastChangeIdx + 1 + MAX_CONTEXT_LINES);
+      rows.push(...hunkRows.slice(start, end));
+    } else {
+      rows.push(...hunkRows);
+    }
   });
 
   if (diffContent.diffText) {
