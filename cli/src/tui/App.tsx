@@ -85,6 +85,7 @@ import { PermissionPrompt } from './PermissionPrompt.js';
 import { PickOptionPrompt } from './PickOptionPrompt.js';
 import { PlanExitPrompt } from './PlanExitPrompt.js';
 import { PluginsPanel } from './PluginsPanel.js';
+import { ProcessingSpinner } from './ProcessingSpinner.js';
 import { QuickChatPanel } from './QuickChatPanel.js';
 import { ResumePanel } from './ResumePanel.js';
 import { ReviewPanel } from './ReviewPanel.js';
@@ -107,7 +108,6 @@ import {
 } from './TextInput.js';
 import { ThemePanel } from './ThemePanel.js';
 import { TodoPanel } from './TodoPanel.js';
-import { SpinnerGlyph } from './ToolBlockView.js';
 import { TurnsPanel } from './TurnsPanel.js';
 import { UsagePanel } from './UsagePanel.js';
 
@@ -308,6 +308,28 @@ export const App: React.FC<AppProps> = ({
   const [restoredDraft, setRestoredDraft] = useState<RestoredDraft | null>(null);
   const restoredDraftSeqRef = useRef(0);
   const [statusNotice, setStatusNotice] = useState<StatusBarNotice | null>(null);
+
+  const isSpinnerVisible =
+    snapshot.state === 'processing' && !snapshot.pendingInteraction;
+  const [spinnerAccumulatedSeconds, setSpinnerAccumulatedSeconds] = useState(0);
+  const spinnerStartTimeRef = useRef(0);
+
+  useEffect(() => {
+    if (snapshot.state !== 'processing') {
+      spinnerStartTimeRef.current = 0;
+      setSpinnerAccumulatedSeconds(0);
+      return;
+    }
+    if (isSpinnerVisible) {
+      spinnerStartTimeRef.current = Date.now();
+    } else if (spinnerStartTimeRef.current > 0) {
+      const elapsed = Math.floor(
+        (Date.now() - spinnerStartTimeRef.current) / 1000,
+      );
+      setSpinnerAccumulatedSeconds((prev) => prev + elapsed);
+      spinnerStartTimeRef.current = 0;
+    }
+  }, [snapshot.state, isSpinnerVisible]);
   const statusNoticeTimerRef = useRef<NodeJS.Timeout | null>(null);
   const prevSessionStateRef = useRef(snapshot.state);
   const processingStartedAtRef = useRef<number | null>(
@@ -1435,7 +1457,7 @@ export const App: React.FC<AppProps> = ({
                     : snapshot.pendingInteraction?.kind === 'plan_exit'
                       ? t(activeLang, 'app.placeholder.planExit')
                       : snapshot.state === 'processing'
-                        ? t(activeLang, 'app.placeholder.processing')
+                        ? ''
                         : needsModelSetup
                           ? t(activeLang, 'app.placeholder.noModel')
                           : isEmptySession
@@ -1532,16 +1554,20 @@ export const App: React.FC<AppProps> = ({
           ),
         )}
 
-        {snapshot.state === 'processing' &&
-          liveItems.length === 0 &&
-          !snapshot.pendingInteraction && (
-            <Box marginBottom={1}>
-              <SpinnerGlyph color={resolveColor(activeTheme, 'accent')} />
-              <Text color={resolveColor(activeTheme, 'muted')}>
-                {t(activeLang, 'app.working')}
-              </Text>
-            </Box>
-          )}
+        {isSpinnerVisible && (
+          <ProcessingSpinner
+            accumulatedSeconds={spinnerAccumulatedSeconds}
+            inProgress={
+              snapshot.todos.find((item) => item.status === 'in_progress')
+                ?.progressText || ''
+            }
+            nextProgress={
+              snapshot.todos.find((item) => item.status === 'pending')?.title ||
+              ''
+            }
+            theme={activeTheme}
+          />
+        )}
 
         {snapshot.pendingInteraction?.kind === 'tool_permission' && (
           <PermissionPrompt
