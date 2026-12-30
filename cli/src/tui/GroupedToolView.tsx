@@ -12,6 +12,7 @@ import {
 import { resolveColor, type ThemePalette } from '../render/theme.js';
 import type { ToolRendererRegistry } from '../render/tools/types.js';
 import type { ToolFeedBlock } from '../session/types.js';
+import { ExpandHint } from './ExpandHint.js';
 import { SpinnerGlyph, ToolBlockView } from './ToolBlockView.js';
 
 interface GroupedToolViewProps {
@@ -95,14 +96,6 @@ export const GroupedToolView: React.FC<GroupedToolViewProps> = ({
       ? formatMcpRunSummary(server || 'mcp', blocks.length, lang)
       : formatToolGroupSummary(blocks, lang);
 
-  const hint = expanded
-    ? lang === 'en'
-      ? '(Ctrl+O to collapse)'
-      : '（Ctrl+O 折叠）'
-    : lang === 'en'
-      ? '(Ctrl+O to expand)'
-      : '（Ctrl+O 展开明细）';
-
   const innerWidth = Math.max(30, terminalWidth - 2);
   const expandedRows = expanded ? buildExpandedRows(blocks) : [];
 
@@ -118,10 +111,7 @@ export const GroupedToolView: React.FC<GroupedToolViewProps> = ({
         <Text color={resolveColor(theme, 'secondary')} bold>
           {summary}
         </Text>
-        <Text color={resolveColor(theme, 'muted')} dimColor>
-          {'  '}
-          {hint}
-        </Text>
+        <ExpandHint expanded={expanded} mode="toggle" theme={theme} prefix="  " />
       </Text>
 
       {expanded && (

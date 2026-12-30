@@ -1,4 +1,5 @@
 import type { ToolBlock, ToolPermissionRequest } from '../../session/types.js';
+import { formatExpandHintSuffix } from '../expandHint.js';
 import { collapseToSingleLine, truncateEnd } from '../terminalText.js';
 import type {
   RenderBodyView,
@@ -38,11 +39,7 @@ function formatMcpContent(
 
   const visible = rawLines.slice(0, maxLines);
   const omitted = rawLines.length - visible.length;
-  const expandHint = !expanded
-    ? lang === 'en'
-      ? ' (Ctrl+O to expand)'
-      : '（Ctrl+O 展开）'
-    : '';
+  const expandHint = formatExpandHintSuffix(expanded);
 
   return {
     lines: visible.map((line) => ({

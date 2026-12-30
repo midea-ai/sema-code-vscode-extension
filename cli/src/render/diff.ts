@@ -1,3 +1,4 @@
+import { formatExpandHintSuffix } from './expandHint.js';
 import type { RenderBodyLine, RenderBodyView } from './tools/types.js';
 import { truncateEnd } from './terminalText.js';
 
@@ -152,11 +153,7 @@ export function formatDiffBody(
   const totalLines = allLines.length;
   if (totalLines > maxLines) {
     const omitted = totalLines - maxLines;
-    const hint = !options.expanded
-      ? options.lang === 'en'
-        ? ' (Ctrl+O to expand)'
-        : '（Ctrl+O 展开）'
-      : '';
+    const hint = formatExpandHintSuffix(Boolean(options.expanded));
     return {
       lines: allLines.slice(0, maxLines),
       totalLines,

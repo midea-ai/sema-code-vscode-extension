@@ -3,6 +3,7 @@ import { Box, Text } from 'ink';
 import type { TodoItem } from '../session/types.js';
 import { truncateEnd } from '../render/terminalText.js';
 import { resolveColor, type ThemePalette } from '../render/theme.js';
+import { ExpandHint } from './ExpandHint.js';
 
 interface TodoPanelProps {
   readonly todos: readonly TodoItem[];
@@ -83,10 +84,7 @@ export const TodoPanel: React.FC<TodoPanelProps> = ({
           </Text>
         ) : null}
         {!showFullList ? (
-          <Text color={muted} dimColor>
-            {' '}
-            [{lang === 'en' ? 'Ctrl+O all' : 'Ctrl+O 展开全部'}]
-          </Text>
+          <ExpandHint expanded={false} mode="expand-only" theme={theme} prefix=" " />
         ) : null}
       </Text>
       {showFullList && todos.map(renderItem)}

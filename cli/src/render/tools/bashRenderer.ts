@@ -1,4 +1,5 @@
 import type { ToolBlock, ToolPermissionRequest } from '../../session/types.js';
+import { formatExpandHintSuffix } from '../expandHint.js';
 import {
   collapseToSingleLine,
   processTerminalOutput,
@@ -82,11 +83,7 @@ export const bashToolRenderer: ToolRenderer = {
       spans: [{ text: truncateEnd(line, maxLineWidth), color }],
     }));
 
-    const expandHint = !ctx.expanded
-      ? ctx.lang === 'en'
-        ? ' (Ctrl+O to expand)'
-        : '（Ctrl+O 展开）'
-      : '';
+    const expandHint = formatExpandHintSuffix(ctx.expanded);
 
     return {
       lines,

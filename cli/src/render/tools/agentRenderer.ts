@@ -1,4 +1,5 @@
 import type { ToolBlock } from '../../session/types.js';
+import { formatExpandHintSuffix } from '../expandHint.js';
 import { renderMarkdown } from '../markdown.js';
 import { collapseToSingleLine, truncateEnd } from '../terminalText.js';
 import type {
@@ -95,8 +96,8 @@ export const agentToolRenderer: ToolRenderer = {
                 position: 'bottom' as const,
                 text:
                   ctx.lang === 'en'
-                    ? `… +${omitted} lines${ctx.expanded ? '' : ' (Ctrl+O to expand)'}`
-                    : `… 还有 ${omitted} 行${ctx.expanded ? '' : '（Ctrl+O 展开）'}`,
+                    ? `… +${omitted} lines${formatExpandHintSuffix(ctx.expanded)}`
+                    : `… 还有 ${omitted} 行${formatExpandHintSuffix(ctx.expanded)}`,
               },
             }
           : {}),
@@ -123,8 +124,8 @@ export const agentToolRenderer: ToolRenderer = {
                 position: 'bottom' as const,
                 text:
                   ctx.lang === 'en'
-                    ? `… +${omitted} lines${ctx.expanded ? '' : ' (Ctrl+O to expand)'}`
-                    : `… 还有 ${omitted} 行${ctx.expanded ? '' : '（Ctrl+O 展开）'}`,
+                    ? `… +${omitted} lines${formatExpandHintSuffix(ctx.expanded)}`
+                    : `… 还有 ${omitted} 行${formatExpandHintSuffix(ctx.expanded)}`,
               },
             }
           : {}),
@@ -152,8 +153,8 @@ export const agentToolRenderer: ToolRenderer = {
               position: 'bottom' as const,
               text:
                 ctx.lang === 'en'
-                  ? `… +${omitted} lines (Ctrl+O to expand)`
-                  : `… 还有 ${omitted} 行（Ctrl+O 展开）`,
+                  ? `… +${omitted} lines${formatExpandHintSuffix(false)}`
+                  : `… 还有 ${omitted} 行${formatExpandHintSuffix(false)}`,
             },
           }
         : {}),
