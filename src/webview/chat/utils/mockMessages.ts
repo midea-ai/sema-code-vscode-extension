@@ -17,7 +17,7 @@ import {
 } from '../../../utils/tool';
 
 /** 手动切换预览范围：null = 全部，['xx'] = 指定组件，[] = 关闭 */
-export const PREVIEW_COMPONENTS: string[] | null = null;
+export const PREVIEW_COMPONENTS: string[] | null = [];
 
 /** 预览时排除的组件 key（在 PREVIEW_COMPONENTS 范围内再剔除），如 ['QuickChatDialog'] */
 export const PREVIEW_EXCLUDE: string[] = ['QuickChatDialog', 'ForkDialog'];
