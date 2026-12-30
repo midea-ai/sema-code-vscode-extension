@@ -363,17 +363,140 @@ export class ReplaySessionController implements SessionController {
   }
 
   public async getFileChanges(): Promise<readonly FileChangeSummary[]> {
-    return [];
+    return [
+      {
+        filePath: '/workspace/sema-demo/src/auth/session.ts',
+        displayPath: 'src/auth/session.ts',
+        state: 'modified',
+        status: 'ok',
+        baselineExists: true,
+        additions: 4,
+        removals: 2,
+        line: 41,
+      },
+      {
+        filePath: '/workspace/sema-demo/src/auth/session.test.ts',
+        displayPath: 'src/auth/session.test.ts',
+        state: 'added',
+        status: 'ok',
+        baselineExists: false,
+        additions: 7,
+        removals: 0,
+        line: 1,
+      },
+      {
+        filePath: '/workspace/sema-demo/src/config/defaults.ts',
+        displayPath: 'src/config/defaults.ts',
+        state: 'modified',
+        status: 'ok',
+        baselineExists: true,
+        additions: 1,
+        removals: 1,
+        line: 1,
+      },
+      {
+        filePath: '/workspace/sema-demo/assets/robot.png',
+        displayPath: 'assets/robot.png',
+        state: 'added',
+        status: 'binary',
+        baselineExists: false,
+      },
+    ];
   }
 
   public async getFileDiff(filePath: string): Promise<FileDiffData> {
+    if (filePath.endsWith('session.ts')) {
+      return {
+        filePath,
+        displayPath: 'src/auth/session.ts',
+        state: 'modified',
+        status: 'ok',
+        baselineExists: true,
+        currentExists: true,
+        additions: 4,
+        removals: 2,
+        hunks: [
+          {
+            oldStart: 41,
+            oldLines: 5,
+            newStart: 41,
+            newLines: 7,
+            lines: [
+              '   async refreshToken() {',
+              '-    const res = await this.client.refresh();',
+              '-    this.token = res.token;',
+              '+    clearTimeout(this.expireTimer);',
+              '+    const res = await this.client.refresh();',
+              '+    this.token = res.token;',
+              '+    this.scheduleExpire(res.expiresIn);',
+              '   }',
+            ],
+          },
+        ],
+      };
+    }
+    if (filePath.endsWith('session.test.ts')) {
+      return {
+        filePath,
+        displayPath: 'src/auth/session.test.ts',
+        state: 'added',
+        status: 'ok',
+        baselineExists: false,
+        currentExists: true,
+        additions: 7,
+        removals: 0,
+        hunks: [
+          {
+            oldStart: 0,
+            oldLines: 0,
+            newStart: 1,
+            newLines: 7,
+            lines: [
+              "+import { describe, it, expect } from 'vitest';",
+              '+',
+              "+describe('session refresh', () => {",
+              "+  it('clears previous timer before scheduling next', () => {",
+              '+    expect(true).toBe(true);',
+              '+  });',
+              '+});',
+            ],
+          },
+        ],
+      };
+    }
+    if (filePath.endsWith('defaults.ts')) {
+      return {
+        filePath,
+        displayPath: 'src/config/defaults.ts',
+        state: 'modified',
+        status: 'ok',
+        baselineExists: true,
+        currentExists: true,
+        additions: 1,
+        removals: 1,
+        hunks: [
+          {
+            oldStart: 1,
+            oldLines: 3,
+            newStart: 1,
+            newLines: 3,
+            lines: [
+              ' export const DEFAULTS = {',
+              '-  timeoutMs: 15000,',
+              '+  timeoutMs: 30000,',
+              ' };',
+            ],
+          },
+        ],
+      };
+    }
     return {
       filePath,
       displayPath: filePath,
-      state: 'unchanged',
-      status: 'baselineUnavailable',
+      state: 'added',
+      status: 'binary',
       baselineExists: false,
-      currentExists: false,
+      currentExists: true,
     };
   }
 
@@ -384,8 +507,31 @@ export class ReplaySessionController implements SessionController {
   public getForkPreview(messageUuid: string): ForkPreviewData {
     return {
       messageUuid,
-      canRestoreFiles: false,
-      files: [],
+      canRestoreFiles: true,
+      files: [
+        {
+          filePath: '/workspace/sema-demo/src/auth/session.ts',
+          displayPath: 'src/auth/session.ts',
+          effect: 'modify',
+          additions: 4,
+          removals: 2,
+        },
+        {
+          filePath: '/workspace/sema-demo/src/auth/session.test.ts',
+          displayPath: 'src/auth/session.test.ts',
+          effect: 'delete',
+          additions: 0,
+          removals: 7,
+        },
+        {
+          filePath: '/workspace/sema-demo/assets/robot.png',
+          displayPath: 'assets/robot.png',
+          effect: 'delete',
+          additions: 0,
+          removals: 0,
+          binary: true,
+        },
+      ],
     };
   }
 

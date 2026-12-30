@@ -49,6 +49,7 @@ export const enMessages: Record<I18nKey, string> = {
   'app.placeholder.tasks': 'Manage background tasks & sub-agents above (Esc to close)…',
   'app.placeholder.changes': 'Inspect file change diffs or revert above (Esc to close)…',
   'app.placeholder.turns': 'Select a turn to Fork or Branch above (Esc to close)…',
+  'app.placeholder.rewind': 'Select a turn to rewind to above (Esc to close)…',
   'app.placeholder.goal': 'Manage long-running goal above (Esc to close)…',
   'app.placeholder.quickchat':
     'Ask or review QuickChat above (Esc to close)…',
@@ -134,6 +135,8 @@ export const enMessages: Record<I18nKey, string> = {
   'cmd.changes.unavailable': 'File changes panel is not available in this mode.',
   'cmd.turns.desc': 'Navigate turns to Fork (with optional file rollback) or Branch',
   'cmd.turns.unavailable': 'Turn navigation panel is not available in this mode.',
+  'cmd.rewind.desc': 'Open rewind panel to return to a previous turn (shortcut: double Esc on empty input)',
+  'cmd.rewind.unavailable': 'Rewind panel is not available in this mode.',
   'cmd.goal.desc':
     'Manage long-running goal (/goal panel, or /goal <text> to set)',
   'cmd.goal.unavailable': 'Goal panel is not available in this mode.',
@@ -322,6 +325,22 @@ export const enMessages: Record<I18nKey, string> = {
   'turns.footer.list':
     '↑/↓ move · Enter / f preview Fork · b Branch to new session · Esc close',
   'turns.footer.fork': '↑/↓ choose · Enter confirm · Esc back',
+
+  // Rewind
+  'rewind.title': 'Rewind Session',
+  'rewind.subtitle': 'Select a turn to rewind to — press Enter to choose chat-only or file restore',
+  'rewind.turnCount': '{count} turn(s)',
+  'rewind.empty': 'No previous turns to rewind to yet. Press Esc to close.',
+  'rewind.currentState': 'Current state (stay here)',
+  'rewind.filesChanged': '{count} files changed',
+  'rewind.noFileChanges': 'no file changes',
+  'rewind.confirm.title': 'Rewind before turn #{index}',
+  'rewind.confirm.fileSummary': '{count} file(s) changed since this turn:',
+  'rewind.confirm.noFileChanges': 'No workspace file changes after this turn (chat-only rewind).',
+  'rewind.option.chatOnly': 'Rewind conversation only (leave workspace files untouched)',
+  'rewind.option.chatAndFiles': 'Rewind conversation & restore workspace files',
+  'rewind.footer.list': '↑/↓ select turn · Enter rewind · Esc close',
+  'rewind.footer.confirm': '↑/↓ choose · Enter confirm · Esc back',
 
   // Goal
   'goal.status.running': 'Running',

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Box, Text } from 'ink';
 import { t } from '../i18n/index.js';
+import { formatMediaSize } from '../input/mediaAttachments.js';
 import type { FeedBlock, GoalInputMark, InputSource } from '../session/types.js';
 import { renderMarkdown } from '../render/markdown.js';
 import { formatDisplayPath, truncateEnd } from '../render/terminalText.js';
@@ -48,7 +49,7 @@ export const FeedBlockView: React.FC<FeedBlockViewProps> = ({
   workingDir,
   theme,
   lang,
-  showThinkingText,
+  showThinkingText: _showThinkingText,
   expanded = false,
 }) => {
   switch (block.kind) {
@@ -72,7 +73,9 @@ export const FeedBlockView: React.FC<FeedBlockViewProps> = ({
           </Box>
         );
       }
-      const lines = block.text.split(/\r?\n/);
+      const lines = block.text ? block.text.split(/\r?\n/) : [];
+      const mediaCount = block.attachments?.length ?? 0;
+      const mutedColor = resolveColor(theme, 'muted');
       return (
         <Box flexDirection="column" marginTop={1} marginBottom={1}>
           {sourceTag && (
@@ -85,6 +88,22 @@ export const FeedBlockView: React.FC<FeedBlockViewProps> = ({
               <Box flexGrow={1} flexShrink={1}>
                 <Text color={accentColor} dimColor wrap="wrap">
                   [{sourceTag}]
+                </Text>
+              </Box>
+            </Box>
+          )}
+          {mediaCount > 0 && (
+            <Box flexDirection="row">
+              <Box width={GUTTER_WIDTH} flexShrink={0}>
+                <Text color={accentColor} bold>
+                  {lines.length === 0 ? '>' : ' '}
+                </Text>
+              </Box>
+              <Box flexGrow={1} flexShrink={1}>
+                <Text color={mutedColor}>
+                  {mediaCount === 1
+                    ? `📎 1 media attached (${block.attachments![0].source}, ${formatMediaSize(block.attachments![0].bytes)}, ${block.attachments![0].mediaType})`
+                    : `📎 ${mediaCount} media attached`}
                 </Text>
               </Box>
             </Box>
@@ -112,78 +131,15 @@ export const FeedBlockView: React.FC<FeedBlockViewProps> = ({
       const mdLines = block.text
         ? renderMarkdown(block.text, contentWidth, { workingDir })
         : [];
-      const rawThinkingLines = block.reasoning
-        ? block.reasoning
-            .trim()
-            .split(/\r?\n/)
-            .filter((line) => line.length > 0)
-        : [];
-      const isStreamingThinkingOnly = block.streaming && !block.text;
-      const shouldShowThinkingSection =
-        rawThinkingLines.length > 0 &&
-        (isStreamingThinkingOnly || showThinkingText || expanded);
-
-      const visibleThinkingLines = isStreamingThinkingOnly
-        ? expanded
-          ? rawThinkingLines
-          : rawThinkingLines.slice(-4)
-        : expanded
-          ? rawThinkingLines
-          : [];
-
-      if (!shouldShowThinkingSection && mdLines.length === 0) {
+      if (mdLines.length === 0) {
         return null;
       }
 
-      const thinkingGlyph = isStreamingThinkingOnly
-        ? '…'
-        : expanded
-          ? '▾'
-          : '▸';
-      const thinkingLabel = isStreamingThinkingOnly
-        ? lang === 'en'
-          ? 'thinking'
-          : '思考中'
-        : expanded
-          ? lang === 'en'
-            ? `Thinking (${rawThinkingLines.length} lines, Ctrl+O to collapse)`
-            : `思考过程（${rawThinkingLines.length} 行，Ctrl+O 折叠）`
-          : lang === 'en'
-            ? `Thinking (${rawThinkingLines.length} lines, Ctrl+O to expand)`
-            : `思考过程（${rawThinkingLines.length} 行，Ctrl+O 展开）`;
-
       return (
         <Box flexDirection="column" marginTop={0} marginBottom={1}>
-          {shouldShowThinkingSection && (
-            <Box flexDirection="column" marginBottom={mdLines.length > 0 ? 1 : 0}>
-              <Box flexDirection="row">
-                <Box width={GUTTER_WIDTH} flexShrink={0}>
-                  <Text color={resolveColor(theme, 'muted')} dimColor>
-                    {thinkingGlyph}
-                  </Text>
-                </Box>
-                <Box flexGrow={1} flexShrink={1}>
-                  <Text color={resolveColor(theme, 'muted')} dimColor wrap="wrap">
-                    {thinkingLabel}
-                  </Text>
-                </Box>
-              </Box>
-              {visibleThinkingLines.length > 0 && (
-                <Box flexDirection="column" paddingLeft={GUTTER_WIDTH}>
-                  {visibleThinkingLines.map((line, idx) => (
-                    <Text key={idx} color={resolveColor(theme, 'muted')} dimColor wrap="wrap">
-                      {line}
-                    </Text>
-                  ))}
-                </Box>
-              )}
-            </Box>
-          )}
-          {mdLines.length > 0 && (
-            <Box flexDirection="column" paddingLeft={GUTTER_WIDTH}>
-              <StyledLines lines={mdLines} theme={theme} />
-            </Box>
-          )}
+          <Box flexDirection="column" paddingLeft={GUTTER_WIDTH}>
+            <StyledLines lines={mdLines} theme={theme} />
+          </Box>
         </Box>
       );
     }

@@ -47,6 +47,7 @@ export const zhMessages = {
   'app.placeholder.tasks': '请在上方管理后台任务与子代理（Esc 关闭）…',
   'app.placeholder.changes': '请在上方查看文件变更 Diff 或回退（Esc 关闭）…',
   'app.placeholder.turns': '请在上方选择轮次执行 Fork 或 Branch（Esc 关闭）…',
+  'app.placeholder.rewind': '请在上方选择要回退的轮次（Esc 关闭）…',
   'app.placeholder.goal': '请在上方管理长期目标（Esc 关闭）…',
   'app.placeholder.quickchat': '请在上方查看或发起 QuickChat 旁路问答（Esc 关闭）…',
   'app.placeholder.review': '请在上方选择要审查的代码范围（Esc 关闭）…',
@@ -125,6 +126,8 @@ export const zhMessages = {
   'cmd.changes.unavailable': '当前模式不支持文件变更检查点面板。',
   'cmd.turns.desc': '浏览本会话轮次，支持原地 Fork（含文件回滚）或 Branch 到新会话',
   'cmd.turns.unavailable': '当前模式不支持轮次导航面板。',
+  'cmd.rewind.desc': '打开回退面板，回到本次会话之前的某一轮（快捷键：空输入框连按两次 Esc）',
+  'cmd.rewind.unavailable': '当前模式不支持回退面板。',
   'cmd.goal.desc': '管理长期目标（/goal 打开面板，/goal <文本> 设定或更新目标）',
   'cmd.goal.unavailable': '当前模式不支持长期目标管理面板。',
   'cmd.quickchat.desc': '发起不干扰主会话的旁路问答（/quickchat [问题]）',
@@ -298,6 +301,22 @@ export const zhMessages = {
   'turns.footer.list':
     '↑/↓ 移动 · Enter / f 预览 Fork · b 分支到新会话 · Esc 关闭',
   'turns.footer.fork': '↑/↓ 选择操作 · Enter 确认 · Esc 返回列表',
+
+  // Rewind
+  'rewind.title': '回退会话',
+  'rewind.subtitle': '选择要回退到的轮次，按 Enter 选择仅回退对话或同时恢复文件',
+  'rewind.turnCount': '共 {count} 轮',
+  'rewind.empty': '当前会话暂无可回退的轮次记录。按 Esc 关闭。',
+  'rewind.currentState': '当前位置（不回退）',
+  'rewind.filesChanged': '{count} 个文件变更',
+  'rewind.noFileChanges': '无文件变更',
+  'rewind.confirm.title': '确认回退至第 #{index} 轮之前',
+  'rewind.confirm.fileSummary': '该轮之后共涉及 {count} 个文件变更：',
+  'rewind.confirm.noFileChanges': '该轮之后没有文件改动，将仅回退对话历史。',
+  'rewind.option.chatOnly': '仅回退对话（保留工作区文件不变）',
+  'rewind.option.chatAndFiles': '回退对话并恢复工作区文件',
+  'rewind.footer.list': '↑/↓ 选择轮次 · Enter 确认回退 · Esc 关闭',
+  'rewind.footer.confirm': '↑/↓ 选择方式 · Enter 执行 · Esc 返回',
 
   // Goal
   'goal.status.running': '运行中',

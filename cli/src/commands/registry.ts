@@ -26,6 +26,7 @@ export interface CommandContext {
   openTasksPanel?(): void;
   openChangesPanel?(): void;
   openTurnsPanel?(): void;
+  openRewindPanel?(): void;
   openGoalPanel?(): void;
   openQuickChatPanel?(): void;
   openReviewPanel?(): void;

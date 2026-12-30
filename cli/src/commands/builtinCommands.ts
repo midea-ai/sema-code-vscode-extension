@@ -26,6 +26,7 @@ const CMD_DESC_KEYS: Readonly<Record<string, I18nKey>> = {
   tasks: 'cmd.tasks.desc',
   changes: 'cmd.changes.desc',
   turns: 'cmd.turns.desc',
+  rewind: 'cmd.rewind.desc',
   goal: 'cmd.goal.desc',
   quickchat: 'cmd.quickchat.desc',
   review: 'cmd.review.desc',
@@ -309,6 +310,20 @@ export function createBuiltinCommandRegistry(
         return;
       }
       ctx.openTurnsPanel();
+    },
+  });
+
+  registry.register({
+    name: 'rewind',
+    aliases: ['undo'],
+    description: t(initialLang, 'cmd.rewind.desc'),
+    usage: '/rewind',
+    execute(_args, ctx) {
+      if (!ctx.openRewindPanel) {
+        ctx.print(t(ctx.lang, 'cmd.rewind.unavailable'), 'warning');
+        return;
+      }
+      ctx.openRewindPanel();
     },
   });
 

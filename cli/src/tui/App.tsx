@@ -40,6 +40,8 @@ import {
 } from '../platform/notify.js';
 import {
   groupFeedBlocks,
+  groupFeedBlocksByTurns,
+  isProjectFileEditToolBlock,
   splitSettledCommittedBlocks,
   type FeedRenderItem,
 } from '../render/groupBlocks.js';
@@ -52,6 +54,7 @@ import {
 import type { ToolRendererRegistry } from '../render/tools/types.js';
 import type {
   AgentMode,
+  ImageAttachmentInput,
   PermissionLevel,
   PlanExitOption,
   SessionController,
@@ -85,6 +88,7 @@ import { PluginsPanel } from './PluginsPanel.js';
 import { QuickChatPanel } from './QuickChatPanel.js';
 import { ResumePanel } from './ResumePanel.js';
 import { ReviewPanel } from './ReviewPanel.js';
+import { RewindPanel } from './RewindPanel.js';
 import {
   RulesMemoryPanel,
   type RulesMemoryTab,
@@ -96,7 +100,11 @@ import {
   type StatusBarNoticeLevel,
 } from './StatusBar.js';
 import { TasksPanel } from './TasksPanel.js';
-import { TextInput, type TextInputSubmitPayload } from './TextInput.js';
+import {
+  TextInput,
+  type RestoredDraft,
+  type TextInputSubmitPayload,
+} from './TextInput.js';
 import { ThemePanel } from './ThemePanel.js';
 import { TodoPanel } from './TodoPanel.js';
 import { SpinnerGlyph } from './ToolBlockView.js';
@@ -112,6 +120,7 @@ type ActivePanel =
   | 'tasks'
   | 'changes'
   | 'turns'
+  | 'rewind'
   | 'goal'
   | 'quickchat'
   | 'review'
@@ -296,6 +305,8 @@ export const App: React.FC<AppProps> = ({
   const [expanded, setExpanded] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [hasInputDraft, setHasInputDraft] = useState(false);
+  const [restoredDraft, setRestoredDraft] = useState<RestoredDraft | null>(null);
+  const restoredDraftSeqRef = useRef(0);
   const [statusNotice, setStatusNotice] = useState<StatusBarNotice | null>(null);
   const statusNoticeTimerRef = useRef<NodeJS.Timeout | null>(null);
   const prevSessionStateRef = useRef(snapshot.state);
@@ -489,12 +500,38 @@ export const App: React.FC<AppProps> = ({
     };
   }, [stdout]);
 
+  // When a new user turn begins and the previous turn had standalone project file edits,
+  // repaint Static once so those older edits fold into mixed tool groups (matching VSCode).
+  const prevUserCountRef = useRef<number>(0);
+  useEffect(() => {
+    let userCount = 0;
+    let prevTurnStart = 0;
+    let lastUserIdx = -1;
+    for (let i = 0; i < snapshot.committedBlocks.length; i++) {
+      if (snapshot.committedBlocks[i].kind === 'user') {
+        prevTurnStart = lastUserIdx === -1 ? 0 : lastUserIdx;
+        lastUserIdx = i;
+        userCount += 1;
+      }
+    }
+    const prevCount = prevUserCountRef.current;
+    prevUserCountRef.current = userCount;
+    if (prevCount > 0 && userCount > prevCount && lastUserIdx > 0) {
+      const prevTurnHadProjectEdit = snapshot.committedBlocks
+        .slice(prevTurnStart, lastUserIdx)
+        .some((b) => isProjectFileEditToolBlock(b));
+      if (prevTurnHadProjectEdit) {
+        triggerRepaint();
+      }
+    }
+  }, [snapshot.committedBlocks, triggerRepaint]);
+
   const { staticItems, liveItems } = useMemo(() => {
     const { settled, trailingOpen } = splitSettledCommittedBlocks(
       snapshot.committedBlocks,
       snapshot.state === 'processing',
     );
-    const settledItems = groupFeedBlocks(settled, { tailClosed: true });
+    const settledItems = groupFeedBlocksByTurns(settled, { tailClosed: true });
     const nextStatic: StaticItem[] = [
       { kind: 'banner', id: `banner-${repaintGen}` },
       ...settledItems.map((item) => ({
@@ -505,6 +542,7 @@ export const App: React.FC<AppProps> = ({
     ];
     const nextLive = groupFeedBlocks([...trailingOpen, ...snapshot.liveBlocks], {
       tailClosed: false,
+      groupEdits: false,
     });
     return { staticItems: nextStatic, liveItems: nextLive };
   }, [snapshot.committedBlocks, snapshot.liveBlocks, snapshot.state, repaintGen]);
@@ -557,6 +595,10 @@ export const App: React.FC<AppProps> = ({
 
   const handleOpenTurnsPanel = useCallback(() => {
     setActivePanel('turns');
+  }, []);
+
+  const handleOpenRewindPanel = useCallback(() => {
+    setActivePanel('rewind');
   }, []);
 
   const handleOpenGoalPanel = useCallback(() => {
@@ -708,6 +750,58 @@ export const App: React.FC<AppProps> = ({
       controller,
       onFlushTranscript,
     ],
+  );
+
+  const handleRewindTurn = useCallback(
+    async (turn: TurnItem, restoreFiles: boolean) => {
+      if (!turn.uuid || !controller.fork) {
+        controller.appendSystemNotice(
+          t(activeLang, 'turns.msg.unsupported'),
+          'warning',
+        );
+        setActivePanel('none');
+        return;
+      }
+      try {
+        const result = await controller.fork(turn.uuid, { restoreFiles });
+        setActivePanel('none');
+        if (!result.ok) {
+          controller.appendSystemNotice(
+            t(activeLang, 'turns.msg.forkFailed', { error: result.error }),
+            'error',
+            'Rewind',
+          );
+          return;
+        }
+        onFlushTranscript?.();
+        if (turn.rawText) {
+          restoredDraftSeqRef.current += 1;
+          setRestoredDraft({
+            seq: restoredDraftSeqRef.current,
+            text: turn.rawText,
+          });
+        }
+        controller.appendSystemNotice(
+          restoreFiles
+            ? t(activeLang, 'turns.msg.forkedWithFiles', {
+                index: turn.index,
+                count: result.restoredFiles.length,
+              })
+            : t(activeLang, 'turns.msg.forkedOnly', { index: turn.index }),
+          'info',
+          'Rewind',
+        );
+      } catch (err) {
+        setActivePanel('none');
+        const msg = err instanceof Error ? err.message : String(err);
+        controller.appendSystemNotice(
+          t(activeLang, 'turns.msg.forkFailed', { error: msg }),
+          'error',
+          'Rewind',
+        );
+      }
+    },
+    [activeLang, controller, onFlushTranscript],
   );
 
   const handleBranchTurn = useCallback(
@@ -1079,10 +1173,10 @@ export const App: React.FC<AppProps> = ({
 
   const handleSubmit = useCallback(
     async (payload: TextInputSubmitPayload) => {
-      const { text, pastes } = payload;
+      const { text, pastes, media } = payload;
       clearStatusNotice();
 
-      if (pastes.length === 0) {
+      if (pastes.length === 0 && media.length === 0) {
         const dispatchResult = await commands.dispatch(text, {
           session: controller,
           commands,
@@ -1101,6 +1195,7 @@ export const App: React.FC<AppProps> = ({
           openTasksPanel: handleOpenTasksPanel,
           openChangesPanel: handleOpenChangesPanel,
           openTurnsPanel: handleOpenTurnsPanel,
+          openRewindPanel: handleOpenRewindPanel,
           openGoalPanel: handleOpenGoalPanel,
           openQuickChatPanel: handleOpenQuickChatPanel,
           openReviewPanel: handleOpenReviewPanel,
@@ -1156,13 +1251,23 @@ export const App: React.FC<AppProps> = ({
         return;
       }
 
+      const imageAttachments: ImageAttachmentInput[] | undefined =
+        media.length > 0
+          ? media.map((m) => ({
+              type: 'image',
+              data: m.data,
+              media_type: m.mediaType,
+              ...(m.path ? { path: m.path } : {}),
+            }))
+          : undefined;
+
       if (pastes.length > 0) {
         const composed = buildPasteInput(pastes, text);
-        controller.sendInput(composed, text);
+        controller.sendInput(composed, text, imageAttachments);
         return;
       }
 
-      controller.sendInput(text);
+      controller.sendInput(text, text, imageAttachments);
     },
     [
       activeLang,
@@ -1198,6 +1303,7 @@ export const App: React.FC<AppProps> = ({
       handleOpenSkillsPanel,
       handleOpenTasksPanel,
       handleOpenTurnsPanel,
+      handleOpenRewindPanel,
       handleOpenUsagePanel,
       handleResumeSession,
       handleSetBrowserControl,
@@ -1298,7 +1404,9 @@ export const App: React.FC<AppProps> = ({
               ? t(activeLang, 'app.placeholder.changes')
               : activePanel === 'turns'
                 ? t(activeLang, 'app.placeholder.turns')
-                : activePanel === 'goal'
+                : activePanel === 'rewind'
+                  ? t(activeLang, 'app.placeholder.rewind')
+                  : activePanel === 'goal'
                   ? t(activeLang, 'app.placeholder.goal')
                   : activePanel === 'quickchat'
                     ? t(activeLang, 'app.placeholder.quickchat')
@@ -1572,6 +1680,18 @@ export const App: React.FC<AppProps> = ({
           />
         )}
 
+        {activePanel === 'rewind' && (
+          <RewindPanel
+            controller={controller}
+            snapshot={snapshot}
+            terminalWidth={terminalWidth}
+            theme={activeTheme}
+            lang={activeLang}
+            onRewind={handleRewindTurn}
+            onClose={() => setActivePanel('none')}
+          />
+        )}
+
         {activePanel === 'goal' && (
           <GoalPanel
             controller={controller}
@@ -1792,6 +1912,7 @@ export const App: React.FC<AppProps> = ({
         )}
         <TextInput
           active={inputActive}
+          isProcessing={snapshot.state === 'processing'}
           placeholder={placeholderText}
           theme={activeTheme}
           lang={activeLang}
@@ -1802,6 +1923,7 @@ export const App: React.FC<AppProps> = ({
           projectInputHistory={snapshot.projectInputHistory}
           inputPrediction={snapshot.inputPrediction}
           retractedDraft={snapshot.retractedDraft}
+          restoredDraft={restoredDraft}
           onSubmit={(payload) => {
             void handleSubmit(payload);
           }}
@@ -1813,6 +1935,7 @@ export const App: React.FC<AppProps> = ({
               controller.interrupt();
             }
           }}
+          onOpenRewind={handleOpenRewindPanel}
           onDraftChange={handleDraftChange}
           shortcutsOpen={shortcutsOpen}
           onToggleShortcuts={() => setShortcutsOpen((prev) => !prev)}

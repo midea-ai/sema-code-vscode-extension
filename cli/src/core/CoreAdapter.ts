@@ -22,6 +22,7 @@ import type {
   GoalState as CoreGoalState,
   HookConfig,
   HooksInfo,
+  InputImageAttachment,
   MCPServerConfig,
   MCPServerInfo,
   MarketplacePluginsInfo,
@@ -165,6 +166,7 @@ import type {
   ForkPreviewData,
   GoalState,
   HandoffReadyData,
+  ImageAttachmentInput,
   PermissionLevel,
   PlanExitOption,
   RevertFileItemResult,
@@ -1218,8 +1220,21 @@ class CoreSessionController implements SessionController {
     return this.store.subscribe(listener);
   }
 
-  public sendInput(input: string, originalInput?: string): void {
-    this.session.processUserInput(input, originalInput ?? input);
+  public sendInput(
+    input: string,
+    originalInput?: string,
+    attachments?: readonly ImageAttachmentInput[],
+  ): void {
+    const coreAttachments: InputImageAttachment[] | undefined =
+      attachments && attachments.length > 0
+        ? attachments.map((att) => ({
+            type: 'image',
+            data: att.data,
+            media_type: att.media_type,
+            ...(att.path ? { path: att.path } : {}),
+          }))
+        : undefined;
+    this.session.processUserInput(input, originalInput ?? input, coreAttachments);
   }
 
   public interrupt(): void {
@@ -1649,12 +1664,21 @@ class CoreSessionController implements SessionController {
     });
 
     this.on<InputProcessingData>('input:processing', (data) => {
+      const attachments =
+        Array.isArray(data.attachments) && data.attachments.length > 0
+          ? data.attachments.map((att) => ({
+              source: att.path ? att.path.split(/[\\/]/).pop() || 'clipboard' : 'clipboard',
+              mediaType: att.media_type,
+              bytes: Math.floor((att.data.length * 3) / 4),
+            }))
+          : undefined;
       this.store.dispatch({
         type: 'input:processing',
         data: {
           inputId: data.inputId,
           input: data.input,
           originalInput: data.originalInput,
+          attachments,
           injected: Boolean(data.injected),
           source: data.source,
           goal: data.goal,

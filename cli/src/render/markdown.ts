@@ -1,3 +1,4 @@
+import stringWidth from 'string-width';
 import { resolveLocalFileUrl } from './fileLinks.js';
 import { renderLatexToUnicode } from './latex.js';
 import type { RenderBodyLine, StyledSpan } from './tools/types.js';
@@ -338,10 +339,237 @@ function parseInlineMarkdown(
   return spans.length > 0 ? spans : [{ text: '' }];
 }
 
+type TableAlignment = 'left' | 'center' | 'right';
+
+const TABLE_DELIMITER_CELL_RE = /^:?-+:?$/;
+const TABLE_CELL_PADDING = 1;
+const TABLE_MIN_COLUMN_WIDTH = 3;
+
+function splitTableRow(line: string): string[] {
+  let body = line.trim();
+  if (body.startsWith('|')) body = body.slice(1);
+  if (body.endsWith('|')) {
+    let backslashes = 0;
+    for (let i = body.length - 2; i >= 0 && body[i] === '\\'; i--) {
+      backslashes += 1;
+    }
+    if (backslashes % 2 === 0) body = body.slice(0, -1);
+  }
+
+  const cells: string[] = [];
+  let current = '';
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (ch === '\\' && body[i + 1] === '|') {
+      current += '|';
+      i += 1;
+      continue;
+    }
+    if (ch === '|') {
+      cells.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function parseTableAlignments(line: string): TableAlignment[] | null {
+  const cells = splitTableRow(line);
+  if (cells.length === 0) return null;
+  const alignments: TableAlignment[] = [];
+  for (const cell of cells) {
+    if (!TABLE_DELIMITER_CELL_RE.test(cell)) return null;
+    const left = cell.startsWith(':');
+    const right = cell.endsWith(':');
+    alignments.push(left && right ? 'center' : right ? 'right' : 'left');
+  }
+  return alignments;
+}
+
+function spansDisplayWidth(spans: readonly StyledSpan[]): number {
+  let width = 0;
+  for (const span of spans) width += stringWidth(span.text);
+  return width;
+}
+
+function wrapSpans(spans: readonly StyledSpan[], maxWidth: number): StyledSpan[][] {
+  const limit = Math.max(1, maxWidth);
+  const lines: StyledSpan[][] = [];
+  let line: StyledSpan[] = [];
+  let lineWidth = 0;
+  let buf = '';
+  let bufStyle: StyledSpan = { text: '' };
+
+  const flushBuf = () => {
+    if (buf) {
+      line.push({ ...bufStyle, text: buf });
+      buf = '';
+    }
+  };
+  const breakLine = () => {
+    flushBuf();
+    lines.push(line);
+    line = [];
+    lineWidth = 0;
+  };
+
+  for (const span of spans) {
+    for (const ch of span.text) {
+      const chWidth = stringWidth(ch);
+      if (lineWidth > 0 && lineWidth + chWidth > limit) breakLine();
+      bufStyle = span;
+      buf += ch;
+      lineWidth += chWidth;
+    }
+    flushBuf();
+  }
+  flushBuf();
+  if (line.length > 0 || lines.length === 0) lines.push(line);
+  return lines;
+}
+
+function trimTrailingSpaces(spans: readonly StyledSpan[]): StyledSpan[] {
+  const out = [...spans];
+  while (out.length > 0) {
+    const last = out[out.length - 1];
+    const trimmed = last.text.replace(/ +$/, '');
+    if (trimmed.length === last.text.length) break;
+    if (trimmed.length === 0) {
+      out.pop();
+      continue;
+    }
+    out[out.length - 1] = { ...last, text: trimmed };
+    break;
+  }
+  return out;
+}
+
+function padTableLine(
+  spans: readonly StyledSpan[],
+  width: number,
+  alignment: TableAlignment,
+): StyledSpan[] {
+  const diff = Math.max(0, width - spansDisplayWidth(spans));
+  let left = 0;
+  let right = diff;
+  if (alignment === 'right') {
+    left = diff;
+    right = 0;
+  } else if (alignment === 'center') {
+    left = Math.floor(diff / 2);
+    right = diff - left;
+  }
+  return [
+    { text: ' '.repeat(TABLE_CELL_PADDING + left) },
+    ...spans,
+    { text: ' '.repeat(right + TABLE_CELL_PADDING) },
+  ];
+}
+
+function renderTable(
+  headerCells: string[],
+  alignments: TableAlignment[],
+  bodyRows: readonly string[][],
+  terminalWidth: number,
+  options?: RenderMarkdownOptions,
+): RenderBodyLine[] {
+  const columnCount = headerCells.length;
+  const normalize = (cells: readonly string[]): string[] => {
+    const out = cells.slice(0, columnCount);
+    while (out.length < columnCount) out.push('');
+    return out;
+  };
+
+  const headerSpans = normalize(headerCells).map((cell) =>
+    parseInlineMarkdown(cell, options).map((span) => ({
+      ...span,
+      bold: true,
+      color: span.color ?? 'accent',
+    })),
+  );
+  const bodySpans = bodyRows.map((row) =>
+    normalize(row).map((cell) => parseInlineMarkdown(cell, options)),
+  );
+
+  const widths = new Array<number>(columnCount).fill(1);
+  const measure = (cellSpans: readonly StyledSpan[], j: number) => {
+    widths[j] = Math.max(widths[j], spansDisplayWidth(cellSpans));
+  };
+  headerSpans.forEach(measure);
+  bodySpans.forEach((row) => row.forEach(measure));
+
+  const overhead = columnCount * 2 * TABLE_CELL_PADDING + (columnCount - 1);
+  const available = Math.max(terminalWidth, overhead + columnCount);
+  let total = widths.reduce((sum, w) => sum + w, 0) + overhead;
+  while (total > available) {
+    let widest = -1;
+    for (let j = 0; j < columnCount; j++) {
+      if (
+        widths[j] > TABLE_MIN_COLUMN_WIDTH &&
+        (widest === -1 || widths[j] > widths[widest])
+      ) {
+        widest = j;
+      }
+    }
+    if (widest === -1) break;
+    widths[widest] -= 1;
+    total -= 1;
+  }
+
+  const joinCells = (cells: readonly StyledSpan[][]): RenderBodyLine => {
+    const spans: StyledSpan[] = [];
+    cells.forEach((cellSpans, idx) => {
+      if (idx > 0) spans.push({ text: '│', color: 'muted', dim: true });
+      spans.push(...cellSpans);
+    });
+    return { spans: trimTrailingSpaces(spans) };
+  };
+
+  const renderRow = (
+    cells: readonly StyledSpan[][],
+    wrapWidths: readonly number[],
+  ): RenderBodyLine[] => {
+    const wrappedCells = cells.map((cellSpans, j) =>
+      wrapSpans(cellSpans, wrapWidths[j]),
+    );
+    const rowHeight = Math.max(1, ...wrappedCells.map((lines) => lines.length));
+    const lines: RenderBodyLine[] = [];
+    for (let lineIdx = 0; lineIdx < rowHeight; lineIdx++) {
+      const padded = wrappedCells.map((cellLines, j) =>
+        padTableLine(cellLines[lineIdx] ?? [], widths[j], alignments[j]),
+      );
+      lines.push(joinCells(padded));
+    }
+    return lines;
+  };
+
+  const out: RenderBodyLine[] = [];
+  out.push(...renderRow(headerSpans, widths));
+  out.push({
+    spans: [
+      {
+        text: widths
+          .map((w) => '─'.repeat(w + 2 * TABLE_CELL_PADDING))
+          .join('┼'),
+        color: 'muted',
+        dim: true,
+      },
+    ],
+  });
+  for (const row of bodySpans) {
+    out.push(...renderRow(row, widths));
+  }
+  return out;
+}
+
 /**
  * Pure terminal Markdown renderer producing styled lines for Ink `<Text>`.
- * Handles headings, lists, blockquotes, horizontal rules, inline code/bold/links,
- * and fenced code blocks (including unclosed fences during streaming).
+ * Handles headings, lists, blockquotes, horizontal rules, tables, inline
+ * code/bold/links, and fenced code blocks (including unclosed fences during
+ * streaming).
  */
 export function renderMarkdown(
   markdown: string,
@@ -356,7 +584,8 @@ export function renderMarkdown(
   let inMathBlock = false;
   let codeLang = '';
 
-  for (const rawLine of rawLines) {
+  for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex++) {
+    const rawLine = rawLines[lineIndex];
     const fenceMatch = rawLine.match(/^\s*```(.*)$/);
     if (fenceMatch && !inMathBlock) {
       if (!inCodeBlock) {
@@ -484,6 +713,38 @@ export function renderMarkdown(
         ],
       });
       continue;
+    }
+
+    // Table: header row + delimiter row (`| --- | :---: | ---: |`)
+    if (
+      rawLine.includes('|') &&
+      lineIndex + 1 < rawLines.length &&
+      rawLines[lineIndex + 1].includes('|')
+    ) {
+      const alignments = parseTableAlignments(rawLines[lineIndex + 1]);
+      const headerCells = splitTableRow(rawLine);
+      if (alignments && alignments.length === headerCells.length) {
+        const bodyRows: string[][] = [];
+        let cursor = lineIndex + 2;
+        while (cursor < rawLines.length) {
+          const rowLine = rawLines[cursor];
+          if (
+            !rowLine.includes('|') ||
+            rowLine.trim() === '' ||
+            /^\s*```/.test(rowLine) ||
+            /^\s*\$\$\s*$/.test(rowLine)
+          ) {
+            break;
+          }
+          bodyRows.push(splitTableRow(rowLine));
+          cursor += 1;
+        }
+        result.push(
+          ...renderTable(headerCells, alignments, bodyRows, terminalWidth, options),
+        );
+        lineIndex = cursor - 1;
+        continue;
+      }
     }
 
     result.push({ spans: parseInlineMarkdown(rawLine, options) });

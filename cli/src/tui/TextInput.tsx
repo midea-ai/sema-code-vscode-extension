@@ -28,6 +28,12 @@ import {
   type InputBufferState,
 } from '../input/inputBuffer.js';
 import {
+  extractImagePathsFromPaste,
+  formatMediaSize,
+  readImageFileAttachment,
+  type PendingMediaAttachment,
+} from '../input/mediaAttachments.js';
+import {
   countPasteLines,
   extractActivePastes,
   findChipEndingAtCursor,
@@ -41,6 +47,10 @@ import {
   type PendingPaste,
 } from '../input/pasteAttachments.js';
 import {
+  readClipboardImage,
+  readClipboardText,
+} from '../platform/clipboard.js';
+import {
   WorkspaceFileIndex,
   filterWorkspaceFiles,
   type WorkspaceFileEntry,
@@ -53,10 +63,104 @@ import { CompletionPopup } from './CompletionPopup.js';
 export interface TextInputSubmitPayload {
   readonly text: string;
   readonly pastes: readonly PendingPaste[];
+  readonly media: readonly PendingMediaAttachment[];
+}
+
+export interface RestoredDraft {
+  readonly seq: number;
+  readonly text: string;
+}
+
+export type EscStage = 'idle' | 'clear_text_armed' | 'rewind_armed';
+
+export interface EscTransitionInput {
+  readonly hasMedia: boolean;
+  readonly hasText: boolean;
+  readonly isProcessing: boolean;
+  readonly stage: EscStage;
+}
+
+export interface EscTransitionResult {
+  readonly clearMedia: boolean;
+  readonly clearText: boolean;
+  readonly interrupt: boolean;
+  readonly openRewind: boolean;
+  readonly nextStage: EscStage;
+}
+
+/**
+ * Pure state-machine transition for pressing Esc inside the input box:
+ * - 1st Esc with media attached: clears all attached media, preserves typed text
+ *   (and arms double-Esc text clear if text is present).
+ * - Double Esc with typed text: clears text (and any attached media).
+ * - 1st Esc on empty idle input: arms rewind (`press esc again to rewind`).
+ * - 2nd Esc on empty idle input: opens Rewind panel.
+ * - Esc on empty processing input: interrupts the active turn.
+ */
+export function resolveEscapeTransition(
+  input: EscTransitionInput,
+): EscTransitionResult {
+  if (input.hasMedia) {
+    return {
+      clearMedia: true,
+      clearText: false,
+      interrupt: false,
+      openRewind: false,
+      nextStage: input.hasText ? 'clear_text_armed' : 'idle',
+    };
+  }
+
+  if (input.hasText) {
+    if (input.stage === 'clear_text_armed') {
+      return {
+        clearMedia: false,
+        clearText: true,
+        interrupt: false,
+        openRewind: false,
+        nextStage: 'idle',
+      };
+    }
+    return {
+      clearMedia: false,
+      clearText: false,
+      interrupt: false,
+      openRewind: false,
+      nextStage: 'clear_text_armed',
+    };
+  }
+
+  if (input.isProcessing) {
+    return {
+      clearMedia: false,
+      clearText: false,
+      interrupt: true,
+      openRewind: false,
+      nextStage: 'idle',
+    };
+  }
+
+  if (input.stage === 'rewind_armed') {
+    return {
+      clearMedia: false,
+      clearText: false,
+      interrupt: false,
+      openRewind: true,
+      nextStage: 'idle',
+    };
+  }
+
+  return {
+    clearMedia: false,
+    clearText: false,
+    interrupt: false,
+    openRewind: false,
+    nextStage: 'rewind_armed',
+  };
 }
 
 interface TextInputProps {
   readonly active: boolean;
+  readonly isProcessing?: boolean;
   readonly placeholder: string;
   readonly theme: ThemePalette;
   readonly lang: 'zh' | 'en';
@@ -67,11 +171,13 @@ interface TextInputProps {
   readonly projectInputHistory: readonly string[];
   readonly inputPrediction: string;
   readonly retractedDraft: RetractedDraft | null;
+  readonly restoredDraft?: RestoredDraft | null;
   readonly onSubmit: (payload: TextInputSubmitPayload) => void;
   readonly onCtrlC: (hasDraft: boolean, clearDraft: () => void) => void;
   readonly onToggleExpand?: () => void;
   readonly onEmptyEnter?: () => void;
   readonly onEscape?: () => void;
+  readonly onOpenRewind?: () => void;
   readonly onDraftChange?: (hasDraft: boolean) => void;
   readonly shortcutsOpen?: boolean;
   readonly onToggleShortcuts?: () => void;
@@ -81,6 +187,7 @@ interface TextInputProps {
 const ENABLE_BRACKETED_PASTE = '\x1b[?2004h';
 const DISABLE_BRACKETED_PASTE = '\x1b[?2004l';
 const MAX_HISTORY_ITEMS = 200;
+const DOUBLE_ESC_WINDOW_MS = 2000;
 
 function mergeInputHistory(
   projectHistory: readonly string[],
@@ -109,6 +216,7 @@ function mergeInputHistory(
  */
 export const TextInput: React.FC<TextInputProps> = ({
   active,
+  isProcessing = false,
   placeholder,
   theme,
   lang,
@@ -119,11 +227,13 @@ export const TextInput: React.FC<TextInputProps> = ({
   projectInputHistory,
   inputPrediction,
   retractedDraft,
+  restoredDraft = null,
   onSubmit,
   onCtrlC,
   onToggleExpand,
   onEmptyEnter,
   onEscape,
+  onOpenRewind,
   onDraftChange,
   shortcutsOpen = false,
   onToggleShortcuts,
@@ -136,10 +246,48 @@ export const TextInput: React.FC<TextInputProps> = ({
   const bufferRef = useRef(buffer);
   bufferRef.current = buffer;
 
-  const hasDraft = buffer.text.length > 0;
+  const [mediaAttachments, setMediaAttachments] = useState<
+    readonly PendingMediaAttachment[]
+  >([]);
+  const mediaAttachmentsRef = useRef(mediaAttachments);
+  mediaAttachmentsRef.current = mediaAttachments;
+  const mediaSeqRef = useRef(0);
+  const [mediaExpanded, setMediaExpanded] = useState(false);
+
+  const [escStage, setEscStage] = useState<EscStage>('idle');
+  const escStageRef = useRef<EscStage>(escStage);
+  escStageRef.current = escStage;
+  const escTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const hasDraft = buffer.text.length > 0 || mediaAttachments.length > 0;
   useEffect(() => {
     onDraftChange?.(hasDraft);
   }, [hasDraft, onDraftChange]);
+
+  useEffect(() => {
+    if (mediaAttachments.length === 0) {
+      setMediaExpanded(false);
+    }
+  }, [mediaAttachments.length]);
+
+  useEffect(() => {
+    return () => {
+      if (escTimerRef.current) {
+        clearTimeout(escTimerRef.current);
+        escTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!active) {
+      if (escTimerRef.current) {
+        clearTimeout(escTimerRef.current);
+        escTimerRef.current = null;
+      }
+      setEscStage('idle');
+    }
+  }, [active]);
 
   const [pasteMap, setPasteMap] = useState<ReadonlyMap<string, PendingPaste>>(
     () => new Map(),
@@ -240,6 +388,18 @@ export const TextInput: React.FC<TextInputProps> = ({
     }
   }, [retractedDraft, semaRootDir]);
 
+  // Restore rewound turn text into the input box when requested
+  const lastRestoredSeqRef = useRef(0);
+  useEffect(() => {
+    if (!restoredDraft || restoredDraft.seq <= lastRestoredSeqRef.current) {
+      return;
+    }
+    lastRestoredSeqRef.current = restoredDraft.seq;
+    if (restoredDraft.text) {
+      setBuffer(createBufferFromText(restoredDraft.text));
+    }
+  }, [restoredDraft]);
+
   // Workspace file index for `@file` completion
   const fileIndexRef = useRef<WorkspaceFileIndex>(
     new WorkspaceFileIndex(workingDir),
@@ -332,6 +492,10 @@ export const TextInput: React.FC<TextInputProps> = ({
   onEmptyEnterRef.current = onEmptyEnter;
   const onEscapeRef = useRef(onEscape);
   onEscapeRef.current = onEscape;
+  const onOpenRewindRef = useRef(onOpenRewind);
+  onOpenRewindRef.current = onOpenRewind;
+  const isProcessingRef = useRef(isProcessing);
+  isProcessingRef.current = isProcessing;
   const shortcutsOpenRef = useRef(shortcutsOpen);
   shortcutsOpenRef.current = shortcutsOpen;
   const onToggleShortcutsRef = useRef(onToggleShortcuts);
@@ -361,7 +525,34 @@ export const TextInput: React.FC<TextInputProps> = ({
 
     const pasteParser = new BracketedPasteParser();
 
-    const clearDraft = () => {
+    const resetEscStage = () => {
+      if (escTimerRef.current) {
+        clearTimeout(escTimerRef.current);
+        escTimerRef.current = null;
+      }
+      if (escStageRef.current !== 'idle') {
+        escStageRef.current = 'idle';
+        setEscStage('idle');
+      }
+    };
+
+    const armEscStage = (nextStage: EscStage) => {
+      if (escTimerRef.current) {
+        clearTimeout(escTimerRef.current);
+        escTimerRef.current = null;
+      }
+      escStageRef.current = nextStage;
+      setEscStage(nextStage);
+      if (nextStage !== 'idle') {
+        escTimerRef.current = setTimeout(() => {
+          escTimerRef.current = null;
+          escStageRef.current = 'idle';
+          setEscStage('idle');
+        }, DOUBLE_ESC_WINDOW_MS);
+      }
+    };
+
+    const clearTextOnly = () => {
       historyIdxRef.current = -1;
       savedDraftRef.current = '';
       for (const p of pasteMapRef.current.values()) {
@@ -371,35 +562,110 @@ export const TextInput: React.FC<TextInputProps> = ({
       setBuffer(createEmptyBuffer());
     };
 
+    const clearMediaOnly = () => {
+      setMediaAttachments([]);
+      setMediaExpanded(false);
+    };
+
+    const clearDraft = () => {
+      resetEscStage();
+      clearMediaOnly();
+      clearTextOnly();
+    };
+
+    const appendMediaItems = (items: readonly PendingMediaAttachment[]) => {
+      if (items.length === 0) return;
+      resetEscStage();
+      if (shortcutsOpenRef.current) {
+        onCloseShortcutsRef.current?.();
+      }
+      setMediaAttachments((prev) => [...prev, ...items]);
+    };
+
+    const handleClipboardPaste = (fallbackToText: boolean) => {
+      void readClipboardImage().then(async (res) => {
+        if (res.ok) {
+          mediaSeqRef.current += 1;
+          appendMediaItems([
+            {
+              id: mediaSeqRef.current,
+              source: 'clipboard',
+              mediaType: res.image.mediaType,
+              bytes: res.image.bytes,
+              data: res.image.data,
+            },
+          ]);
+          return;
+        }
+        if (fallbackToText) {
+          const clipText = await readClipboardText();
+          if (clipText) {
+            handlePaste(clipText);
+          }
+        }
+      });
+    };
+
     const submitNow = (rawText: string) => {
       const trimmed = rawText.trim();
-      if (!trimmed) {
+      const activeMedia = mediaAttachmentsRef.current;
+      if (!trimmed && activeMedia.length === 0) {
         onEmptyEnterRef.current?.();
         return;
       }
 
       const activePastes = extractActivePastes(trimmed, pasteMapRef.current);
 
-      localHistoryRef.current.push(rawText);
-      if (localHistoryRef.current.length > MAX_HISTORY_ITEMS) {
-        localHistoryRef.current.shift();
+      if (trimmed) {
+        localHistoryRef.current.push(rawText);
+        if (localHistoryRef.current.length > MAX_HISTORY_ITEMS) {
+          localHistoryRef.current.shift();
+        }
+        mergedHistoryRef.current = mergeInputHistory(
+          projectHistoryRef.current,
+          localHistoryRef.current,
+        );
       }
-      mergedHistoryRef.current = mergeInputHistory(
-        projectHistoryRef.current,
-        localHistoryRef.current,
-      );
 
+      resetEscStage();
       historyIdxRef.current = -1;
       savedDraftRef.current = '';
-      // Detach paste files from local draft state (now owned by core session)
+      // Detach paste files & media from local draft state (now owned by core session)
       setPasteMap(new Map());
+      setMediaAttachments([]);
+      setMediaExpanded(false);
       setBuffer(createEmptyBuffer());
       setDismissedTriggerKey('');
-      onSubmitRef.current({ text: trimmed, pastes: activePastes });
+      onSubmitRef.current({
+        text: trimmed,
+        pastes: activePastes,
+        media: activeMedia,
+      });
     };
 
     const handlePaste = (text: string) => {
-      if (!text) return;
+      resetEscStage();
+      // Empty bracketed paste (e.g. Cmd+V on macOS with image in clipboard)
+      if (!text) {
+        handleClipboardPaste(false);
+        return;
+      }
+
+      // Drag-and-drop or pasted local image file path(s)
+      const imagePaths = extractImagePathsFromPaste(text);
+      if (imagePaths && imagePaths.length > 0) {
+        const attached: PendingMediaAttachment[] = [];
+        for (const p of imagePaths) {
+          mediaSeqRef.current += 1;
+          const item = readImageFileAttachment(p, mediaSeqRef.current);
+          if (item) attached.push(item);
+        }
+        if (attached.length > 0) {
+          appendMediaItems(attached);
+          return;
+        }
+      }
+
       if (isLongPaste(text)) {
         try {
           const { path } = savePastedText(semaRootDirRef.current, text);
@@ -430,34 +696,76 @@ export const TextInput: React.FC<TextInputProps> = ({
       const comp = completionStateRef.current;
       const popupOpen = comp.trigger !== null && comp.items.length > 0;
 
+      // Any non-Esc key resets double-Esc arming state
+      if (seq !== '\x1b') {
+        resetEscStage();
+      }
+
       // Ctrl+C
       if (seq === '\x03') {
-        const hasDraft = bufferRef.current.text.length > 0;
-        onCtrlCRef.current(hasDraft, clearDraft);
+        const currentHasDraft =
+          bufferRef.current.text.length > 0 ||
+          mediaAttachmentsRef.current.length > 0;
+        onCtrlCRef.current(currentHasDraft, clearDraft);
         return;
       }
 
-      // Ctrl+O: toggle global expanded/collapsed tool & thinking details
+      // Ctrl+V (\x16) or Alt+V (\x1bv): paste image (or text) from system clipboard
+      if (seq === '\x16' || seq === '\x1bv') {
+        handleClipboardPaste(true);
+        return;
+      }
+
+      // Ctrl+O: expand/collapse attached media list when media is attached,
+      // otherwise toggle global expanded/collapsed tool & thinking details
       if (seq === '\x0f') {
+        if (mediaAttachmentsRef.current.length > 0) {
+          setMediaExpanded((prev) => !prev);
+          return;
+        }
         onToggleExpandRef.current?.();
         return;
       }
 
-      // Esc: close completion popup, dismiss prediction, or close shortcuts
+      // Esc: close completion popup, dismiss prediction, close shortcuts,
+      // or run media/text-clear/rewind state machine
       if (seq === '\x1b') {
         if (popupOpen) {
           setDismissedTriggerKey(comp.triggerKey);
+          resetEscStage();
           return;
         }
         if (activePredictionRef.current) {
           setPredictionDismissed(true);
+          resetEscStage();
           return;
         }
         if (shortcutsOpenRef.current) {
           onCloseShortcutsRef.current?.();
+          resetEscStage();
           return;
         }
-        onEscapeRef.current?.();
+
+        const transition = resolveEscapeTransition({
+          hasMedia: mediaAttachmentsRef.current.length > 0,
+          hasText: bufferRef.current.text.length > 0,
+          isProcessing: isProcessingRef.current,
+          stage: escStageRef.current,
+        });
+
+        if (transition.clearMedia) {
+          clearMediaOnly();
+        }
+        if (transition.clearText) {
+          clearTextOnly();
+        }
+        armEscStage(transition.nextStage);
+        if (transition.interrupt) {
+          onEscapeRef.current?.();
+        }
+        if (transition.openRewind) {
+          onOpenRewindRef.current?.();
+        }
         return;
       }
 
@@ -705,8 +1013,64 @@ export const TextInput: React.FC<TextInputProps> = ({
     );
   };
 
+  const renderMediaBar = () => {
+    if (mediaAttachments.length === 0) return null;
+    const count = mediaAttachments.length;
+
+    if (!mediaExpanded) {
+      if (count === 1) {
+        const item = mediaAttachments[0];
+        return (
+          <Box paddingX={1}>
+            <Text color={mutedColor} wrap="truncate-end">
+              ▸ 📎 1 media attached ({item.source}, {formatMediaSize(item.bytes)}, {item.mediaType})
+            </Text>
+          </Box>
+        );
+      }
+      return (
+        <Box paddingX={1}>
+          <Text color={mutedColor} wrap="truncate-end">
+            ▸ 📎 {count} media attached  (ctrl+o to expand)
+          </Text>
+        </Box>
+      );
+    }
+
+    return (
+      <Box flexDirection="column" paddingX={1}>
+        <Text color={mutedColor} wrap="truncate-end">
+          ▾ 📎 {count} media attached
+        </Text>
+        {mediaAttachments.map((item, idx) => (
+          <Text key={item.id} color={mutedColor} wrap="truncate-end">
+            {'    '}
+            {idx + 1}. {item.source} · {formatMediaSize(item.bytes)} · {item.mediaType}
+          </Text>
+        ))}
+        <Text color={mutedColor} dimColor>
+          (ctrl+o to collapse)
+        </Text>
+      </Box>
+    );
+  };
+
   const renderInputBody = () => {
     if (!buffer.text) {
+      if (active && escStage === 'rewind_armed') {
+        return (
+          <Box>
+            <Text color={accentColor} bold>
+              &gt;{' '}
+            </Text>
+            <Text inverse> </Text>
+            <Text color={resolveColor(theme, 'warning')}>
+              press esc again to rewind
+            </Text>
+          </Box>
+        );
+      }
+
       if (active && activePrediction) {
         const predChars = Array.from(activePrediction);
         const firstChar = predChars[0] ?? ' ';
@@ -799,6 +1163,20 @@ export const TextInput: React.FC<TextInputProps> = ({
           lang={lang}
           loading={trigger.kind === 'file' && filesLoading}
         />
+      ) : null}
+      {mediaAttachments.length > 0 ? (
+        <Box
+          flexDirection="column"
+          borderStyle="single"
+          borderTop
+          borderBottom={false}
+          borderLeft={false}
+          borderRight={false}
+          borderColor={mutedColor}
+          borderDimColor
+        >
+          {renderMediaBar()}
+        </Box>
       ) : null}
       <Box
         flexDirection="column"

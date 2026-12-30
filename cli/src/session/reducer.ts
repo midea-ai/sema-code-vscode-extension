@@ -251,6 +251,9 @@ export function reduceSessionEvent(
         id: nextId('user'),
         uuid: event.data.inputId,
         text: displayText,
+        ...(event.data.attachments && event.data.attachments.length > 0
+          ? { attachments: event.data.attachments }
+          : {}),
         ...(isInjected ? { injected: true } : {}),
         ...(event.data.source ? { source: event.data.source } : {}),
         ...(event.data.goal ? { goal: event.data.goal } : {}),

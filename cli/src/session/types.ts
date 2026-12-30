@@ -2,7 +2,16 @@
  * Session & Feed domain types (living types, no direct `sema-core` imports).
  */
 
+import type { MediaAttachmentSummary } from '../input/mediaAttachments.js';
 import type { PasteRef } from '../input/pasteAttachments.js';
+import type { SupportedImageMediaType } from '../platform/clipboard.js';
+
+export interface ImageAttachmentInput {
+  readonly type: 'image';
+  readonly data: string;
+  readonly media_type: SupportedImageMediaType;
+  readonly path?: string;
+}
 
 export type AgentMode = 'Agent' | 'Plan' | 'Design';
 export type PermissionLevel = 'Ask' | 'AutoEdit' | 'AutoRun' | 'Bypass';
@@ -276,6 +285,7 @@ export interface UserMessageBlock {
   readonly id: string;
   readonly uuid?: string;
   readonly text: string;
+  readonly attachments?: readonly MediaAttachmentSummary[];
   readonly injected?: boolean;
   readonly source?: InputSource;
   readonly goal?: GoalInputMark;
@@ -415,6 +425,7 @@ export type SessionEvent =
         readonly inputId: string;
         readonly input: string;
         readonly originalInput?: string;
+        readonly attachments?: readonly MediaAttachmentSummary[];
         readonly injected?: boolean;
         readonly source?: InputSource;
         readonly goal?: GoalInputMark;
@@ -767,7 +778,11 @@ export type SessionSnapshotListener = (snapshot: SessionSnapshot) => void;
 export interface SessionController {
   getSnapshot(): SessionSnapshot;
   subscribe(listener: SessionSnapshotListener): () => void;
-  sendInput(input: string, originalInput?: string): void;
+  sendInput(
+    input: string,
+    originalInput?: string,
+    attachments?: readonly ImageAttachmentInput[],
+  ): void;
   interrupt(): void;
   clearSession(): void;
   respondPermission(toolId: string, toolName: string, selected: string): boolean;
