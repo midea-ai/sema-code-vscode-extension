@@ -359,6 +359,9 @@ type TableAlignment = 'left' | 'center' | 'right';
 const TABLE_DELIMITER_CELL_RE = /^:?-+:?$/;
 const TABLE_CELL_PADDING = 1;
 const TABLE_MIN_COLUMN_WIDTH = 3;
+const GRAPHEME_SEGMENTER = new Intl.Segmenter(undefined, {
+  granularity: 'grapheme',
+});
 
 function splitTableRow(line: string): string[] {
   let body = line.trim();
@@ -373,14 +376,27 @@ function splitTableRow(line: string): string[] {
 
   const cells: string[] = [];
   let current = '';
+  let backtickFence = 0;
   for (let i = 0; i < body.length; i++) {
     const ch = body[i];
+    if (ch === '`') {
+      let count = 1;
+      while (body[i + count] === '`') count += 1;
+      if (backtickFence === 0) {
+        backtickFence = count;
+      } else if (backtickFence === count) {
+        backtickFence = 0;
+      }
+      current += body.slice(i, i + count);
+      i += count - 1;
+      continue;
+    }
     if (ch === '\\' && body[i + 1] === '|') {
       current += '|';
       i += 1;
       continue;
     }
-    if (ch === '|') {
+    if (ch === '|' && backtickFence === 0) {
       cells.push(current.trim());
       current = '';
       continue;
@@ -389,6 +405,39 @@ function splitTableRow(line: string): string[] {
   }
   cells.push(current.trim());
   return cells;
+}
+
+function splitCellBreakLines(cell: string): string[] {
+  const parts: string[] = [];
+  let current = '';
+  let backtickFence = 0;
+  for (let i = 0; i < cell.length; i++) {
+    const ch = cell[i];
+    if (ch === '`') {
+      let count = 1;
+      while (cell[i + count] === '`') count += 1;
+      if (backtickFence === 0) {
+        backtickFence = count;
+      } else if (backtickFence === count) {
+        backtickFence = 0;
+      }
+      current += cell.slice(i, i + count);
+      i += count - 1;
+      continue;
+    }
+    if (backtickFence === 0 && ch === '<') {
+      const brMatch = cell.slice(i).match(/^<br\s*\/?>/i);
+      if (brMatch) {
+        parts.push(current.trim());
+        current = '';
+        i += brMatch[0].length - 1;
+        continue;
+      }
+    }
+    current += ch;
+  }
+  parts.push(current.trim());
+  return parts;
 }
 
 function parseTableAlignments(line: string): TableAlignment[] | null {
@@ -410,40 +459,154 @@ function spansDisplayWidth(spans: readonly StyledSpan[]): number {
   return width;
 }
 
+interface StyledGrapheme {
+  readonly text: string;
+  readonly width: number;
+  readonly span: StyledSpan;
+}
+
+interface StyledWrapToken {
+  readonly kind: 'space' | 'word' | 'char';
+  readonly graphemes: StyledGrapheme[];
+  readonly width: number;
+}
+
+function isWhitespaceGrapheme(grapheme: string): boolean {
+  return /^\s+$/.test(grapheme);
+}
+
+function isWordJoinableGrapheme(grapheme: string, width: number): boolean {
+  if (width !== 1) return false;
+  return !isWhitespaceGrapheme(grapheme);
+}
+
+function tokenizeSpansForWrap(spans: readonly StyledSpan[]): StyledWrapToken[] {
+  const tokens: StyledWrapToken[] = [];
+  let currentKind: 'space' | 'word' | null = null;
+  let currentGraphemes: StyledGrapheme[] = [];
+  let currentWidth = 0;
+
+  const flush = () => {
+    if (currentKind && currentGraphemes.length > 0) {
+      tokens.push({
+        kind: currentKind,
+        graphemes: currentGraphemes,
+        width: currentWidth,
+      });
+    }
+    currentKind = null;
+    currentGraphemes = [];
+    currentWidth = 0;
+  };
+
+  for (const span of spans) {
+    for (const { segment } of GRAPHEME_SEGMENTER.segment(span.text)) {
+      const width = stringWidth(segment);
+      const item: StyledGrapheme = { text: segment, width, span };
+      if (isWhitespaceGrapheme(segment)) {
+        if (currentKind !== 'space') flush();
+        currentKind = 'space';
+        currentGraphemes.push(item);
+        currentWidth += width;
+      } else if (isWordJoinableGrapheme(segment, width)) {
+        if (currentKind !== 'word') flush();
+        currentKind = 'word';
+        currentGraphemes.push(item);
+        currentWidth += width;
+      } else {
+        flush();
+        tokens.push({
+          kind: 'char',
+          graphemes: [item],
+          width,
+        });
+      }
+    }
+  }
+  flush();
+  return tokens;
+}
+
+function isSameSpanStyle(a: StyledSpan, b: StyledSpan): boolean {
+  return (
+    a.color === b.color &&
+    a.bgColor === b.bgColor &&
+    a.bold === b.bold &&
+    a.dim === b.dim &&
+    a.underlineColor === b.underlineColor &&
+    a.href === b.href
+  );
+}
+
 function wrapSpans(spans: readonly StyledSpan[], maxWidth: number): StyledSpan[][] {
   const limit = Math.max(1, maxWidth);
+  const tokens = tokenizeSpansForWrap(spans);
   const lines: StyledSpan[][] = [];
   let line: StyledSpan[] = [];
   let lineWidth = 0;
-  let buf = '';
-  let bufStyle: StyledSpan = { text: '' };
 
-  const flushBuf = () => {
-    if (buf) {
-      line.push({ ...bufStyle, text: buf });
-      buf = '';
+  const appendGrapheme = (item: StyledGrapheme) => {
+    const last = line[line.length - 1];
+    if (last && isSameSpanStyle(last, item.span)) {
+      line[line.length - 1] = { ...last, text: last.text + item.text };
+    } else {
+      line.push({ ...item.span, text: item.text });
     }
+    lineWidth += item.width;
   };
+
   const breakLine = () => {
-    flushBuf();
-    lines.push(line);
+    lines.push(trimTrailingSpaces(line));
     line = [];
     lineWidth = 0;
   };
 
-  for (const span of spans) {
-    for (const ch of span.text) {
-      const chWidth = stringWidth(ch);
-      if (lineWidth > 0 && lineWidth + chWidth > limit) breakLine();
-      bufStyle = span;
-      buf += ch;
-      lineWidth += chWidth;
+  for (const token of tokens) {
+    if (token.kind === 'space') {
+      if (lineWidth === 0) continue;
+      if (lineWidth + token.width > limit) {
+        breakLine();
+        continue;
+      }
+      for (const g of token.graphemes) appendGrapheme(g);
+      continue;
     }
-    flushBuf();
+
+    if (token.kind === 'word' && token.width <= limit) {
+      if (lineWidth > 0 && lineWidth + token.width > limit) {
+        breakLine();
+      }
+      for (const g of token.graphemes) appendGrapheme(g);
+      continue;
+    }
+
+    // Long word exceeding `limit`, or wide/CJK single grapheme
+    if (token.kind === 'word' && lineWidth > 0) {
+      breakLine();
+    }
+    for (const g of token.graphemes) {
+      if (lineWidth > 0 && lineWidth + g.width > limit) {
+        breakLine();
+      }
+      appendGrapheme(g);
+    }
   }
-  flushBuf();
-  if (line.length > 0 || lines.length === 0) lines.push(line);
+
+  if (line.length > 0 || lines.length === 0) {
+    lines.push(trimTrailingSpaces(line));
+  }
   return lines;
+}
+
+function wrapCellLines(
+  logicalLines: readonly (readonly StyledSpan[])[],
+  maxWidth: number,
+): StyledSpan[][] {
+  const out: StyledSpan[][] = [];
+  for (const logicalLine of logicalLines) {
+    out.push(...wrapSpans(logicalLine, maxWidth));
+  }
+  return out.length > 0 ? out : [[]];
 }
 
 function trimTrailingSpaces(spans: readonly StyledSpan[]): StyledSpan[] {
@@ -484,6 +647,75 @@ function padTableLine(
   ];
 }
 
+function computeTableColumnWidths(
+  naturalWidths: readonly number[],
+  terminalWidth: number,
+): number[] {
+  const columnCount = naturalWidths.length;
+  const widths = [...naturalWidths];
+  const overhead = columnCount * 2 * TABLE_CELL_PADDING + (columnCount - 1);
+  const available = Math.max(terminalWidth, overhead + columnCount);
+  const availableContent = available - overhead;
+  let totalContent = widths.reduce((sum, w) => sum + w, 0);
+
+  if (totalContent > availableContent) {
+    // Pass 1: shrink widest columns while keeping readable minimum width
+    while (totalContent > availableContent) {
+      let widest = -1;
+      for (let j = 0; j < columnCount; j++) {
+        if (
+          widths[j] > TABLE_MIN_COLUMN_WIDTH &&
+          (widest === -1 || widths[j] > widths[widest])
+        ) {
+          widest = j;
+        }
+      }
+      if (widest === -1) break;
+      widths[widest] -= 1;
+      totalContent -= 1;
+    }
+
+    // Pass 2: extreme narrow terminal fallback down to 1 char per column so rows never wrap-break borders
+    while (totalContent > availableContent) {
+      let widest = -1;
+      for (let j = 0; j < columnCount; j++) {
+        if (widths[j] > 1 && (widest === -1 || widths[j] > widths[widest])) {
+          widest = j;
+        }
+      }
+      if (widest === -1) break;
+      widths[widest] -= 1;
+      totalContent -= 1;
+    }
+  } else if (totalContent < availableContent) {
+    // Expand to fill terminal width proportionally to natural column content widths
+    // using the largest-remainder method so total width matches `available` exactly.
+    const extra = availableContent - totalContent;
+    const totalWeight = naturalWidths.reduce((sum, w) => sum + Math.max(1, w), 0);
+    const shares = naturalWidths.map((w, idx) => {
+      const exact = (extra * Math.max(1, w)) / totalWeight;
+      const base = Math.floor(exact);
+      return { idx, base, remainder: exact - base };
+    });
+
+    let distributed = 0;
+    for (const share of shares) {
+      widths[share.idx] += share.base;
+      distributed += share.base;
+    }
+
+    const remaining = extra - distributed;
+    shares
+      .sort((a, b) => b.remainder - a.remainder || naturalWidths[b.idx] - naturalWidths[a.idx] || a.idx - b.idx)
+      .slice(0, remaining)
+      .forEach((share) => {
+        widths[share.idx] += 1;
+      });
+  }
+
+  return widths;
+}
+
 function renderTable(
   headerCells: string[],
   alignments: TableAlignment[],
@@ -498,41 +730,31 @@ function renderTable(
     return out;
   };
 
-  const headerSpans = normalize(headerCells).map((cell) =>
-    parseInlineMarkdown(cell, options).map((span) => ({
-      ...span,
-      bold: true,
-      color: span.color ?? 'accent',
-    })),
+  const headerLogicalRows = normalize(headerCells).map((cell) =>
+    splitCellBreakLines(cell).map((part) =>
+      parseInlineMarkdown(part, options).map((span) => ({
+        ...span,
+        bold: true,
+        color: span.color ?? 'accent',
+      })),
+    ),
   );
-  const bodySpans = bodyRows.map((row) =>
-    normalize(row).map((cell) => parseInlineMarkdown(cell, options)),
+  const bodyLogicalRows = bodyRows.map((row) =>
+    normalize(row).map((cell) =>
+      splitCellBreakLines(cell).map((part) => parseInlineMarkdown(part, options)),
+    ),
   );
 
-  const widths = new Array<number>(columnCount).fill(1);
-  const measure = (cellSpans: readonly StyledSpan[], j: number) => {
-    widths[j] = Math.max(widths[j], spansDisplayWidth(cellSpans));
-  };
-  headerSpans.forEach(measure);
-  bodySpans.forEach((row) => row.forEach(measure));
-
-  const overhead = columnCount * 2 * TABLE_CELL_PADDING + (columnCount - 1);
-  const available = Math.max(terminalWidth, overhead + columnCount);
-  let total = widths.reduce((sum, w) => sum + w, 0) + overhead;
-  while (total > available) {
-    let widest = -1;
-    for (let j = 0; j < columnCount; j++) {
-      if (
-        widths[j] > TABLE_MIN_COLUMN_WIDTH &&
-        (widest === -1 || widths[j] > widths[widest])
-      ) {
-        widest = j;
-      }
+  const naturalWidths = new Array<number>(columnCount).fill(1);
+  const measureCell = (logicalLines: readonly (readonly StyledSpan[])[], j: number) => {
+    for (const lineSpans of logicalLines) {
+      naturalWidths[j] = Math.max(naturalWidths[j], spansDisplayWidth(lineSpans));
     }
-    if (widest === -1) break;
-    widths[widest] -= 1;
-    total -= 1;
-  }
+  };
+  headerLogicalRows.forEach(measureCell);
+  bodyLogicalRows.forEach((row) => row.forEach(measureCell));
+
+  const widths = computeTableColumnWidths(naturalWidths, terminalWidth);
 
   const joinCells = (cells: readonly StyledSpan[][]): RenderBodyLine => {
     const spans: StyledSpan[] = [];
@@ -540,15 +762,15 @@ function renderTable(
       if (idx > 0) spans.push({ text: '│', color: 'subtle' });
       spans.push(...cellSpans);
     });
-    return { spans: trimTrailingSpaces(spans) };
+    return { spans: trimTrailingSpaces(spans), wrap: 'truncate-end' };
   };
 
   const renderRow = (
-    cells: readonly StyledSpan[][],
+    cells: readonly (readonly (readonly StyledSpan[])[])[],
     wrapWidths: readonly number[],
   ): RenderBodyLine[] => {
-    const wrappedCells = cells.map((cellSpans, j) =>
-      wrapSpans(cellSpans, wrapWidths[j]),
+    const wrappedCells = cells.map((cellLogicalLines, j) =>
+      wrapCellLines(cellLogicalLines, wrapWidths[j]),
     );
     const rowHeight = Math.max(1, ...wrappedCells.map((lines) => lines.length));
     const lines: RenderBodyLine[] = [];
@@ -561,21 +783,28 @@ function renderTable(
     return lines;
   };
 
+  const separatorText = widths
+    .map((w) => '─'.repeat(w + 2 * TABLE_CELL_PADDING))
+    .join('┼');
+
   const out: RenderBodyLine[] = [];
-  out.push(...renderRow(headerSpans, widths));
+  out.push(...renderRow(headerLogicalRows, widths));
   out.push({
-    spans: [
-      {
-        text: widths
-          .map((w) => '─'.repeat(w + 2 * TABLE_CELL_PADDING))
-          .join('┼'),
-        color: 'subtle',
-      },
-    ],
+    spans: [{ text: separatorText, color: 'subtle' }],
+    wrap: 'truncate-end',
   });
-  for (const row of bodySpans) {
-    out.push(...renderRow(row, widths));
-  }
+
+  const renderedBodyRows = bodyLogicalRows.map((row) => renderRow(row, widths));
+  const hasMultiLineBodyRow = renderedBodyRows.some((rowLines) => rowLines.length > 1);
+  renderedBodyRows.forEach((rowLines, idx) => {
+    if (idx > 0 && hasMultiLineBodyRow) {
+      out.push({
+        spans: [{ text: separatorText, color: 'subtle', dim: true }],
+        wrap: 'truncate-end',
+      });
+    }
+    out.push(...rowLines);
+  });
   return out;
 }
 
