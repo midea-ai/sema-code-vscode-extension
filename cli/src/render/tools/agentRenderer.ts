@@ -158,7 +158,7 @@ export const agentToolRenderer: ToolRenderer = {
     return {
       lines: visible.map((line) => ({
         wrap: 'truncate-end' as const,
-        spans: [{ text: truncateEnd(line, maxWidth), color: 'muted' }],
+        spans: [{ text: truncateEnd(line, maxWidth), color: 'subtle' }],
       })),
       totalLines: summaryLines.length,
       truncated: omitted > 0,

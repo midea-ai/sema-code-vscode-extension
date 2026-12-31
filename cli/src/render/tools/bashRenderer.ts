@@ -136,7 +136,7 @@ export const bashToolRenderer: ToolRenderer = {
     const visible =
       totalLines > limit ? processed.slice(totalLines - limit) : processed;
     const omitted = totalLines > limit ? totalLines - limit : 0;
-    const color = 'muted';
+    const color = 'subtle';
 
     const outputLines: RenderBodyLine[] = visible.map((line) => ({
       wrap: ctx.expanded ? 'wrap' : 'truncate-end',

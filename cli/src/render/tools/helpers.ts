@@ -107,7 +107,7 @@ export function formatErrorBody(
   const visible = rawLines.slice(0, limit);
   const omitted = rawLines.length - visible.length;
   const maxWidth = Math.max(20, ctx.terminalWidth - 4);
-  const color = status === 'error' ? 'error' : 'warning';
+  const color = 'subtle';
 
   const lines: RenderBodyLine[] = visible.map((line) => ({
     wrap: ctx.expanded ? 'wrap' : 'truncate-end',
@@ -152,15 +152,9 @@ export function formatBashCommandLines(
   const rawLines = trimmed.split(/\r?\n/);
 
   if (expanded) {
-    return rawLines.map((line, idx) => ({
+    return rawLines.map((line) => ({
       wrap: 'wrap' as const,
-      spans:
-        idx === 0
-          ? [
-              { text: '$ ', color: 'subtle' as const },
-              { text: line, color: 'muted' as const },
-            ]
-          : [{ text: `  ${line}`, color: 'muted' as const }],
+      spans: [{ text: line, color: 'muted' as const }],
     }));
   }
 

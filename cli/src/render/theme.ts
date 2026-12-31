@@ -54,7 +54,7 @@ export const THEME_DEFINITIONS: Readonly<Record<ThemeId, ThemeDefinition>> = {
     colors: {
       primary: undefined,
       secondary: '#c8d3e0',
-      muted: '#7c8b9e',
+      muted: '#90a0b4',
       subtle: '#526073',
       accent: '#58A7E8',
       heading: '#58b8e8',

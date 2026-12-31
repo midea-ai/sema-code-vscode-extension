@@ -25,7 +25,7 @@ function subscribeSpinnerFrame(listener: (frame: number) => void): () => void {
   spinnerListeners.add(listener);
   if (!sharedSpinnerTimer) {
     sharedSpinnerTimer = setInterval(() => {
-      sharedSpinnerFrame = (sharedSpinnerFrame + 1) % SPINNER_FRAMES.tool.length;
+      sharedSpinnerFrame = (sharedSpinnerFrame + 1) % SPINNER_FRAMES.length;
       for (const fn of spinnerListeners) {
         fn(sharedSpinnerFrame);
       }
@@ -49,7 +49,7 @@ export const SpinnerGlyph: React.FC<{ readonly color?: string }> = ({ color }) =
     return subscribeSpinnerFrame(setFrame);
   }, []);
 
-  return <Text color={color}>{SPINNER_FRAMES.tool[frame]}</Text>;
+  return <Text color={color}>{SPINNER_FRAMES[frame]}</Text>;
 };
 
 interface ToolBlockViewProps {
@@ -134,7 +134,7 @@ export const ToolBlockView: React.FC<ToolBlockViewProps> = ({
       block.toolName === 'sub_agent' ? (
         <Text color={resolveColor(theme, 'error')}>{TOOL_ICONS.error}</Text>
       ) : (
-        <Text color={subtleColor}>{header.icon ?? FEED_ICONS.fallbackDot}</Text>
+        <Text color={secondaryColor}>{header.icon ?? FEED_ICONS.fallbackDot}</Text>
       );
   } else if (header.iconTone) {
     glyphNode = (
@@ -143,12 +143,12 @@ export const ToolBlockView: React.FC<ToolBlockViewProps> = ({
       </Text>
     );
   } else {
-    glyphNode = <Text color={subtleColor}>{header.icon ?? FEED_ICONS.fallbackDot}</Text>;
+    glyphNode = <Text color={secondaryColor}>{header.icon ?? FEED_ICONS.fallbackDot}</Text>;
   }
 
-  // 4-tier neutral hierarchy:
-  // primary (assistant body) > secondary (tool target) > muted (tool verb & body) > subtle (icon/suffix)
-  const actionColor = resolveColor(theme, header.tone ?? 'muted');
+  // Neutral hierarchy:
+  // primary (assistant body) > secondary (tool header: icon/verb/target) > muted (bash command) > subtle (tool body/suffix/borders)
+  const actionColor = resolveColor(theme, header.tone ?? 'secondary');
   const targetColor = secondaryColor;
   const renderedTarget = header.target
     ? formatTerminalHyperlink(header.target, header.targetHref, subtleColor)

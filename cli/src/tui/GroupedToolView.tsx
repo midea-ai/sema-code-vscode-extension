@@ -6,17 +6,13 @@ import {
   formatMcpRunSummary,
   formatToolGroupSummaryParts,
   formatTruncatedGroupSummary,
+  getToolGroupIcon,
 } from '../render/groupBlocks.js';
-import { FEED_ICONS, TOOL_ICONS } from '../render/icons.js';
+import { TOOL_ICONS } from '../render/icons.js';
 import { displayWidth } from '../render/terminalText.js';
 import { resolveColor, type ThemePalette } from '../render/theme.js';
 import { baseName } from '../render/tools/helpers.js';
-import type {
-  RenderBodyView,
-  RenderContext,
-  ToolHeaderView,
-  ToolRendererRegistry,
-} from '../render/tools/types.js';
+import type { ToolRendererRegistry } from '../render/tools/types.js';
 import type { ToolFeedBlock } from '../session/types.js';
 import {
   ExpandHint,
@@ -160,6 +156,7 @@ export const GroupedToolView: React.FC<GroupedToolViewProps> = ({
   const isFull = resolvedLevel === 'full';
 
   const hasRunning = blocks.some((b) => b.tool.status === 'running');
+  const groupIcon = getToolGroupIcon(blocks, kind);
   const summaryParts =
     kind === 'mcp_run'
       ? [formatMcpRunSummary(server || 'mcp', blocks.length, lang)]
@@ -168,7 +165,7 @@ export const GroupedToolView: React.FC<GroupedToolViewProps> = ({
   const summary = summaryParts.join(sep);
 
   const hintText = getGroupExpandHintText(resolvedLevel);
-  const prefixWidth = 2; // '…' (or spinner) + single space
+  const prefixWidth = displayWidth(groupIcon) + 1; // icon + single space
   const hintWidth = displayWidth(hintText);
   const summaryWidth = displayWidth(summary);
 
@@ -190,36 +187,6 @@ export const GroupedToolView: React.FC<GroupedToolViewProps> = ({
   const innerWidth = Math.max(30, terminalWidth - 2);
   const expandedRows = showRows ? buildExpandedRows(blocks) : [];
 
-  const precomputedRows = expandedRows.map((row) => {
-    if (row.kind !== 'tool') {
-      return { row, precomputed: undefined, hasBody: false };
-    }
-    const renderer = registry.resolve(row.block.tool.toolName);
-    const ctx: RenderContext = {
-      terminalWidth: innerWidth,
-      workingDir,
-      expanded: isFull,
-      expandLevel: resolvedLevel,
-      hasToolGroups: true,
-      isLast: false,
-      inLastTurn: false,
-      theme,
-      lang,
-    };
-    const header: ToolHeaderView = renderer.renderHeader(row.block.tool, ctx);
-    const body: RenderBodyView | null =
-      isFull && renderer.renderBody
-        ? renderer.renderBody(row.block.tool, ctx)
-        : null;
-    const hasBody = Boolean(body && body.lines.length > 0);
-    return {
-      row,
-      precomputed: { header, body },
-      hasBody,
-    };
-  });
-
-  const accentColor = resolveColor(theme, 'accent');
   const secondaryColor = resolveColor(theme, 'secondary');
   const mutedColor = resolveColor(theme, 'muted');
   const subtleColor = resolveColor(theme, 'subtle');
@@ -230,7 +197,7 @@ export const GroupedToolView: React.FC<GroupedToolViewProps> = ({
         {hasRunning ? (
           <SpinnerGlyph color={resolveColor(theme, 'accent')} />
         ) : (
-          <Text color={secondaryColor}>{FEED_ICONS.groupEllipsis}</Text>
+          <Text color={secondaryColor}>{groupIcon}</Text>
         )}
         <Text> </Text>
         <Text color={secondaryColor}>{displaySummary}</Text>
@@ -254,15 +221,10 @@ export const GroupedToolView: React.FC<GroupedToolViewProps> = ({
           borderColor={subtleColor}
           paddingLeft={1}
         >
-          {precomputedRows.map(({ row, precomputed, hasBody }, rowIdx) => {
-            const prevHasBody =
-              rowIdx > 0 ? precomputedRows[rowIdx - 1].hasBody : false;
-            const marginTop =
-              isFull && rowIdx > 0 && (prevHasBody || hasBody) ? 1 : 0;
-
+          {expandedRows.map((row) => {
             if (row.kind === 'read_summary') {
               const verb = t(lang, 'tool.read');
-              const readPrefixWidth = 3 + displayWidth(verb); // '≡ ' + verb + ' '
+              const readPrefixWidth = 3 + displayWidth(verb); // '≣ ' + verb + ' '
               const filesMaxWidth = Math.max(12, innerWidth - readPrefixWidth);
               const entries = row.blocks.map((b) =>
                 parseReadSummaryEntry(b, workingDir),
@@ -272,16 +234,12 @@ export const GroupedToolView: React.FC<GroupedToolViewProps> = ({
                 filesMaxWidth,
               );
               return (
-                <Box
-                  key={row.id}
-                  flexDirection="row"
-                  marginTop={marginTop}
-                >
+                <Box key={row.id} flexDirection="row">
                   <Box width={readPrefixWidth} flexShrink={0}>
                     <Text>
-                      <Text color={subtleColor}>{TOOL_ICONS.read}</Text>
+                      <Text color={secondaryColor}>{TOOL_ICONS.read}</Text>
                       <Text> </Text>
-                      <Text color={mutedColor}>{verb}</Text>
+                      <Text color={secondaryColor}>{verb}</Text>
                       <Text> </Text>
                     </Text>
                   </Box>
@@ -302,11 +260,7 @@ export const GroupedToolView: React.FC<GroupedToolViewProps> = ({
                                 : ',';
                             return (
                               <React.Fragment key={entry.id}>
-                                <Text
-                                  color={
-                                    entry.href ? accentColor : secondaryColor
-                                  }
-                                >
+                                <Text color={secondaryColor}>
                                   {formatTerminalHyperlink(
                                     entry.label,
                                     entry.href,
@@ -340,8 +294,6 @@ export const GroupedToolView: React.FC<GroupedToolViewProps> = ({
                 expandLevel={resolvedLevel}
                 hasToolGroups={true}
                 hideBody={!isFull}
-                marginTop={marginTop}
-                precomputed={precomputed}
                 isLast={false}
                 inLastTurn={false}
               />

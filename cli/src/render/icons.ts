@@ -3,20 +3,31 @@
  * Edit values here to adjust iconography consistently across the entire TUI.
  */
 
+/**
+ * Glyph selection rules (keep icon sizes consistent across terminals):
+ * - Avoid emoji-capable code points (e.g. ⚠ ℹ ⏱ ☑ ✖ ✳): terminals may draw them as
+ *   colored 2-cell emoji while Ink measures them inconsistently.
+ * - Prefer East-Asian-Width "Neutral" glyphs over "Ambiguous" ones (e.g. ≡ ◈ ◎ ▣ ◇),
+ *   which CJK-configured terminals render double-width.
+ * - Prefer glyphs bundled in common monospace fonts (Menlo / DejaVu Sans Mono) to avoid
+ *   font fallback with mismatched metrics.
+ * Exception: `FEED_ICONS.attachment` intentionally keeps the 📎 emoji.
+ */
+
 /** Tool row icons (all single-cell monochrome glyphs so icon columns stay aligned). */
 export const TOOL_ICONS = {
-  read: '≡',
-  search: '⌕',
+  read: '≣',
+  search: '/',
   edit: '✎',
   bash: '$',
-  mcp: '◈',
-  fetch: '◎',
+  mcp: '⊞',
+  fetch: '⊚',
   skill: '✦',
   cron: '◷',
-  image: '▣',
-  job: '◇',
+  image: '⊡',
+  job: '◌',
   ask: '?',
-  default: '◇',
+  default: '◌',
   error: '✗',
   denied: '⊘',
   agentDone: '✓',
@@ -27,11 +38,9 @@ export const FEED_ICONS = {
   userPrompt: '>',
   injectedPrompt: '<',
   assistantDot: '●',
-  groupEllipsis: '…',
-  goal: '◎',
-  cronSource: '⏱',
+  goal: '⊚',
+  cronSource: '◷',
   designMode: '✦',
-  todo: '☑',
   attachment: '📎',
   continuation: '⎿',
   fallbackDot: '·',
@@ -41,14 +50,14 @@ export const FEED_ICONS = {
 export const STATUS_ICONS = {
   success: '✓',
   error: '✗',
-  errorAlt: '✖',
-  warning: '⚠',
-  info: 'ℹ',
+  errorAlt: '✕',
+  warning: '!',
+  info: 'i',
   denied: '⊘',
   active: '●',
   inactive: '○',
   connecting: '◐',
-  inProgress: '▸',
+  inProgress: '●',
 } as const;
 
 /** Interactive list, selection, and disclosure UI glyphs. */
@@ -59,15 +68,16 @@ export const UI_ICONS = {
   star: '★',
 } as const;
 
-const PROCESSING_SPINNER_HALF = ['·', '✢', '✳', '∗', '✻', '✽'] as const;
-
-/** Animated spinner frame sequences. */
-export const SPINNER_FRAMES = {
-  /** Braille spinner for running tools and tool groups (80ms/frame). */
-  tool: ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'] as const,
-  /** Pulsing star sequence for the main ProcessingSpinner (120ms/frame). */
-  processing: [
-    ...PROCESSING_SPINNER_HALF,
-    ...[...PROCESSING_SPINNER_HALF].reverse(),
-  ] as readonly string[],
-} as const;
+/** Shared braille spinner frames for running tools, groups, and ProcessingSpinner (80ms/frame). */
+export const SPINNER_FRAMES = [
+  '⠋',
+  '⠙',
+  '⠹',
+  '⠸',
+  '⠼',
+  '⠴',
+  '⠦',
+  '⠧',
+  '⠇',
+  '⠏',
+] as const;

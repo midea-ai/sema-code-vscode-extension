@@ -62,7 +62,7 @@ function formatMcpOutput(
   params: string | undefined,
   ctx: RenderContext,
   maxLines: number,
-  contentColor: 'muted' | 'secondary' = 'muted',
+  contentColor: 'subtle' | 'muted' | 'secondary' = 'subtle',
 ): RenderBodyView | null {
   const maxWidth = Math.max(20, ctx.terminalWidth - 4);
   const paramLines = params

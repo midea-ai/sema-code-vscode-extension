@@ -105,7 +105,7 @@ export const bgJobToolRenderer: ToolRenderer = {
       totalLines > limit ? processed.slice(totalLines - limit) : processed;
     const omitted = totalLines > limit ? totalLines - limit : 0;
     const maxLineWidth = Math.max(20, ctx.terminalWidth - 4);
-    const color = 'muted';
+    const color = 'subtle';
 
     const lines: RenderBodyLine[] = visible.map((line) => ({
       wrap: ctx.expanded ? 'wrap' : 'truncate-end',

@@ -35,7 +35,7 @@ function formatGenericOutput(
   summary: string | undefined,
   ctx: RenderContext,
   maxLines: number,
-  contentColor: 'muted' | 'secondary' = 'muted',
+  contentColor: 'subtle' | 'muted' | 'secondary' = 'subtle',
 ): RenderBodyView | null {
   const text =
     typeof content === 'string'

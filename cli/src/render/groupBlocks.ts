@@ -4,6 +4,7 @@ import type {
   ToolFeedBlock,
 } from '../session/types.js';
 import { isDiffContent } from './diff.js';
+import { TOOL_ICONS } from './icons.js';
 import { displayWidth, truncateEnd } from './terminalText.js';
 import { extractGeneratedImages } from './imageArtifacts.js';
 import { parseMcpToolName } from './tools/mcpRenderer.js';
@@ -435,6 +436,38 @@ const GROUP_KIND_PRIORITY: readonly GroupCategoryKind[] = [
   'job',
   'other',
 ];
+
+const GROUP_KIND_ICONS: Readonly<Record<GroupCategoryKind, string>> = {
+  edit: TOOL_ICONS.edit,
+  ran: TOOL_ICONS.bash,
+  mcp: TOOL_ICONS.mcp,
+  image: TOOL_ICONS.image,
+  skill: TOOL_ICONS.skill,
+  explore: TOOL_ICONS.read,
+  fetch: TOOL_ICONS.fetch,
+  ask: TOOL_ICONS.ask,
+  memory: TOOL_ICONS.edit,
+  cron: TOOL_ICONS.cron,
+  job: TOOL_ICONS.job,
+  other: TOOL_ICONS.default,
+};
+
+/**
+ * Derives the group header icon from the highest-priority category in the group
+ * (matching VS Code's `getGroupIcon`), falling back to `TOOL_ICONS.default`.
+ */
+export function getToolGroupIcon(
+  blocks: readonly ToolFeedBlock[],
+  kind: 'tool_group' | 'mcp_run' = 'tool_group',
+): string {
+  if (kind === 'mcp_run') {
+    return TOOL_ICONS.mcp;
+  }
+  const categories = getGroupCategories(blocks);
+  return categories.length > 0
+    ? GROUP_KIND_ICONS[categories[0].kind]
+    : TOOL_ICONS.default;
+}
 
 function kindRank(kind: GroupCategoryKind): number {
   return GROUP_KIND_PRIORITY.indexOf(kind);
