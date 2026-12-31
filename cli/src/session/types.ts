@@ -286,6 +286,7 @@ export interface UserMessageBlock {
   readonly uuid?: string;
   readonly text: string;
   readonly attachments?: readonly MediaAttachmentSummary[];
+  readonly pastes?: readonly PasteRef[];
   readonly injected?: boolean;
   readonly source?: InputSource;
   readonly goal?: GoalInputMark;
@@ -307,7 +308,7 @@ export interface ToolFeedBlock {
   readonly tool: ToolBlock;
 }
 
-export type SystemNoticeLevel = 'info' | 'warning' | 'error';
+export type SystemNoticeLevel = 'muted' | 'info' | 'warning' | 'error';
 
 export interface SystemNoticeBlock {
   readonly kind: 'system';
@@ -315,6 +316,7 @@ export interface SystemNoticeBlock {
   readonly level: SystemNoticeLevel;
   readonly title?: string;
   readonly text: string;
+  readonly supplementary?: boolean;
   readonly timestamp: number;
 }
 

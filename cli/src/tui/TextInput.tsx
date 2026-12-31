@@ -1,6 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Box, Text, useStdin, useStdout } from 'ink';
-import { ExpandHint } from './ExpandHint.js';
+import { FEED_ICONS, UI_ICONS } from '../render/icons.js';
+import { ExpandHint, type ExpandLevel } from './ExpandHint.js';
 import {
   applyCompletion,
   detectCompletionTrigger,
@@ -35,16 +42,21 @@ import {
   type PendingMediaAttachment,
 } from '../input/mediaAttachments.js';
 import {
+  classifyPaste,
   countPasteLines,
-  extractActivePastes,
+  expandInlinePastes,
+  findChipContainingCursor,
   findChipEndingAtCursor,
+  findChipStartingAtCursor,
+  formatAttachmentSummary,
   formatPasteChip,
-  isLongPaste,
   makePastePreview,
   readPastedText,
   removePastedText,
   savePastedText,
   tokenizeLineWithPastes,
+  type InlinePaste,
+  type PasteRef,
   type PendingPaste,
 } from '../input/pasteAttachments.js';
 import {
@@ -56,7 +68,11 @@ import {
   filterWorkspaceFiles,
   type WorkspaceFileEntry,
 } from '../platform/workspaceFiles.js';
-import { truncateEnd } from '../render/terminalText.js';
+import {
+  formatTerminalHyperlink,
+  resolveLocalFileUrl,
+} from '../render/fileLinks.js';
+import { displayWidth, truncateEnd } from '../render/terminalText.js';
 import { resolveColor, type ThemePalette } from '../render/theme.js';
 import type { RetractedDraft } from '../session/types.js';
 import { CompletionPopup } from './CompletionPopup.js';
@@ -70,6 +86,7 @@ export interface TextInputSubmitPayload {
 export interface RestoredDraft {
   readonly seq: number;
   readonly text: string;
+  readonly pastes?: readonly PasteRef[];
 }
 
 export type EscStage = 'idle' | 'clear_text_armed' | 'rewind_armed';
@@ -175,6 +192,8 @@ interface TextInputProps {
   readonly restoredDraft?: RestoredDraft | null;
   readonly onSubmit: (payload: TextInputSubmitPayload) => void;
   readonly onCtrlC: (hasDraft: boolean, clearDraft: () => void) => void;
+  readonly expandLevel?: ExpandLevel;
+  readonly hasToolGroups?: boolean;
   readonly onToggleExpand?: () => void;
   readonly onEmptyEnter?: () => void;
   readonly onEscape?: () => void;
@@ -231,6 +250,8 @@ export const TextInput: React.FC<TextInputProps> = ({
   restoredDraft = null,
   onSubmit,
   onCtrlC,
+  expandLevel = 'collapsed',
+  hasToolGroups = false,
   onToggleExpand,
   onEmptyEnter,
   onEscape,
@@ -253,23 +274,39 @@ export const TextInput: React.FC<TextInputProps> = ({
   const mediaAttachmentsRef = useRef(mediaAttachments);
   mediaAttachmentsRef.current = mediaAttachments;
   const mediaSeqRef = useRef(0);
-  const [mediaExpanded, setMediaExpanded] = useState(false);
+
+  // Tier-3 long pastes (>= 3000 chars or >= 100 lines): saved to disk and held
+  // in an independent attachment bar (mirrored from VS Code), decoupled from buffer.text.
+  const [pasteAttachments, setPasteAttachments] = useState<
+    readonly PendingPaste[]
+  >([]);
+  const pasteAttachmentsRef = useRef(pasteAttachments);
+  pasteAttachmentsRef.current = pasteAttachments;
+  const pasteSeqRef = useRef(0);
+
+  // Tier-2 medium pastes (>= 8 lines or >= 500 chars, below Tier 3): folded into
+  // atomic inline chips in buffer.text and expanded verbatim on submit.
+  const [inlinePasteMap, setInlinePasteMap] = useState<
+    ReadonlyMap<string, InlinePaste>
+  >(() => new Map());
+  const inlinePasteMapRef = useRef(inlinePasteMap);
+  inlinePasteMapRef.current = inlinePasteMap;
+  const inlinePasteSeqRef = useRef(0);
+
+  const attachmentsExpanded = expandLevel === 'full';
 
   const [escStage, setEscStage] = useState<EscStage>('idle');
   const escStageRef = useRef<EscStage>(escStage);
   escStageRef.current = escStage;
   const escTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  const hasDraft = buffer.text.length > 0 || mediaAttachments.length > 0;
+  const hasDraft =
+    buffer.text.length > 0 ||
+    mediaAttachments.length > 0 ||
+    pasteAttachments.length > 0;
   useEffect(() => {
     onDraftChange?.(hasDraft);
   }, [hasDraft, onDraftChange]);
-
-  useEffect(() => {
-    if (mediaAttachments.length === 0) {
-      setMediaExpanded(false);
-    }
-  }, [mediaAttachments.length]);
 
   useEffect(() => {
     return () => {
@@ -290,21 +327,19 @@ export const TextInput: React.FC<TextInputProps> = ({
     }
   }, [active]);
 
-  const [pasteMap, setPasteMap] = useState<ReadonlyMap<string, PendingPaste>>(
-    () => new Map(),
-  );
-  const pasteMapRef = useRef(pasteMap);
-  pasteMapRef.current = pasteMap;
-  const pasteSeqRef = useRef(0);
-
   const localHistoryRef = useRef<string[]>([]);
   const mergedHistoryRef = useRef<string[]>([]);
   const historyIdxRef = useRef<number>(-1);
-  const savedDraftRef = useRef<string>('');
+  const savedDraftRef = useRef<{
+    text: string;
+    inlinePastes: ReadonlyMap<string, InlinePaste>;
+  }>({ text: '', inlinePastes: new Map() });
 
   const [predictionDismissed, setPredictionDismissed] = useState(false);
+  const hasAttachments =
+    mediaAttachments.length > 0 || pasteAttachments.length > 0;
   const activePrediction =
-    !predictionDismissed && buffer.text.length === 0
+    !predictionDismissed && buffer.text.length === 0 && !hasAttachments
       ? inputPrediction.trim()
       : '';
   const activePredictionRef = useRef(activePrediction);
@@ -321,22 +356,27 @@ export const TextInput: React.FC<TextInputProps> = ({
     );
   }, [projectInputHistory]);
 
-  // Keep pasteMap in sync if user removes a chip via Ctrl+U / Ctrl+W / Delete / edit
-  useEffect(() => {
-    if (pasteMap.size === 0) return;
-    let changed = false;
-    const next = new Map(pasteMap);
-    for (const [token, paste] of pasteMap.entries()) {
-      if (!buffer.text.includes(token)) {
-        removePastedText(semaRootDir, paste.path);
-        next.delete(token);
-        changed = true;
-      }
+  // Helper to reconstruct Tier-3 PendingPaste items from persisted PasteRef list.
+  // Files restored from retract/rewind are marked `sent: true` so removing the chip
+  // does not delete files still referenced by the session/branch (matches VS Code).
+  const readRestoredPastes = (refs: readonly PasteRef[]): PendingPaste[] => {
+    const restored: PendingPaste[] = [];
+    for (const ref of refs) {
+      const content = readPastedText(semaRootDir, ref.path);
+      if (content === null) continue;
+      pasteSeqRef.current += 1;
+      restored.push({
+        id: pasteSeqRef.current,
+        path: ref.path,
+        preview: ref.preview,
+        lineCount: countPasteLines(content),
+        charCount: content.length,
+        bytes: Buffer.byteLength(content, 'utf8'),
+        sent: true,
+      });
     }
-    if (changed) {
-      setPasteMap(next);
-    }
-  }, [buffer.text, pasteMap, semaRootDir]);
+    return restored;
+  };
 
   // Restore draft when `input:retracted` arrives
   const lastRetractSeqRef = useRef(0);
@@ -346,60 +386,62 @@ export const TextInput: React.FC<TextInputProps> = ({
     }
     lastRetractSeqRef.current = retractedDraft.seq;
 
-    let textToRestore = retractedDraft.text;
-    const inlineChipMatches =
-      textToRestore.match(/\[Pasted #\d+ · \d+ lines?\]/g) ?? [];
-
     if (retractedDraft.pastes && retractedDraft.pastes.length > 0) {
-      const nextMap = new Map(pasteMapRef.current);
-      const missingChips: string[] = [];
-
-      retractedDraft.pastes.forEach((ref, idx) => {
-        pasteSeqRef.current += 1;
-        const content = readPastedText(semaRootDir, ref.path);
-        const paste: PendingPaste = {
-          id: pasteSeqRef.current,
-          path: ref.path,
-          preview: ref.preview,
-          lineCount: content ? countPasteLines(content) : 1,
-          charCount: content ? content.length : ref.preview.length,
-        };
-        const token = inlineChipMatches[idx] ?? formatPasteChip(paste);
-        nextMap.set(token, paste);
-        if (!textToRestore.includes(token)) {
-          missingChips.push(token);
-        }
-      });
-
-      if (missingChips.length > 0) {
-        textToRestore = textToRestore
-          ? `${missingChips.join(' ')} ${textToRestore}`
-          : missingChips.join(' ');
+      const existingPaths = new Set(pasteAttachmentsRef.current.map((p) => p.path));
+      const freshRefs = retractedDraft.pastes.filter((p) => !existingPaths.has(p.path));
+      const restored = readRestoredPastes(freshRefs);
+      if (restored.length > 0) {
+        setPasteAttachments((prev) => {
+          const prevPaths = new Set(prev.map((p) => p.path));
+          const deduped = restored.filter((p) => !prevPaths.has(p.path));
+          const next = [...deduped, ...prev];
+          pasteAttachmentsRef.current = next;
+          return next;
+        });
       }
-      setPasteMap(nextMap);
     }
 
-    if (textToRestore) {
+    if (retractedDraft.text) {
       setBuffer((prev) => {
-        if (!prev.text.trim()) {
-          return createBufferFromText(textToRestore);
-        }
-        return createBufferFromText(`${textToRestore}\n${prev.text}`);
+        const next = !prev.text.trim()
+          ? createBufferFromText(retractedDraft.text)
+          : createBufferFromText(`${retractedDraft.text}\n${prev.text}`);
+        bufferRef.current = next;
+        return next;
       });
     }
   }, [retractedDraft, semaRootDir]);
 
-  // Restore rewound turn text into the input box when requested
+  // Restore rewound turn text & Tier-3 paste attachments into the input box
   const lastRestoredSeqRef = useRef(0);
   useEffect(() => {
     if (!restoredDraft || restoredDraft.seq <= lastRestoredSeqRef.current) {
       return;
     }
     lastRestoredSeqRef.current = restoredDraft.seq;
-    if (restoredDraft.text) {
-      setBuffer(createBufferFromText(restoredDraft.text));
+
+    for (const p of pasteAttachmentsRef.current) {
+      if (!p.sent) {
+        removePastedText(semaRootDir, p.path);
+      }
     }
-  }, [restoredDraft]);
+    const restoredPastes =
+      restoredDraft.pastes && restoredDraft.pastes.length > 0
+        ? readRestoredPastes(restoredDraft.pastes)
+        : [];
+    pasteAttachmentsRef.current = restoredPastes;
+    setPasteAttachments(restoredPastes);
+
+    const emptyInline = new Map<string, InlinePaste>();
+    inlinePasteMapRef.current = emptyInline;
+    setInlinePasteMap(emptyInline);
+
+    const nextBuf = restoredDraft.text
+      ? createBufferFromText(restoredDraft.text)
+      : createEmptyBuffer();
+    bufferRef.current = nextBuf;
+    setBuffer(nextBuf);
+  }, [restoredDraft, semaRootDir]);
 
   // Workspace file index for `@file` completion
   const fileIndexRef = useRef<WorkspaceFileIndex>(
@@ -508,6 +550,17 @@ export const TextInput: React.FC<TextInputProps> = ({
   const projectHistoryRef = useRef(projectInputHistory);
   projectHistoryRef.current = projectInputHistory;
 
+  // Clean up any unsent Tier-3 paste files synchronously when unmounting (e.g. /exit)
+  useLayoutEffect(() => {
+    return () => {
+      for (const p of pasteAttachmentsRef.current) {
+        if (!p.sent) {
+          removePastedText(semaRootDirRef.current, p.path);
+        }
+      }
+    };
+  }, []);
+
   // Enable Bracketed Paste while mounted in a TTY
   useEffect(() => {
     if (!stdout || !stdout.isTTY) return;
@@ -553,24 +606,85 @@ export const TextInput: React.FC<TextInputProps> = ({
       }
     };
 
-    const clearTextOnly = () => {
-      historyIdxRef.current = -1;
-      savedDraftRef.current = '';
-      for (const p of pasteMapRef.current.values()) {
-        removePastedText(semaRootDirRef.current, p.path);
-      }
-      setPasteMap(new Map());
-      setBuffer(createEmptyBuffer());
+    const setBufferSync = (next: InputBufferState) => {
+      bufferRef.current = next;
+      setBuffer(next);
     };
 
-    const clearMediaOnly = () => {
+    const setInlinePasteMapSync = (next: ReadonlyMap<string, InlinePaste>) => {
+      inlinePasteMapRef.current = next;
+      setInlinePasteMap(next);
+    };
+
+    const setPasteAttachmentsSync = (next: readonly PendingPaste[]) => {
+      pasteAttachmentsRef.current = next;
+      setPasteAttachments(next);
+    };
+
+    const pruneInlinePastesForText = (text: string) => {
+      const currentMap = inlinePasteMapRef.current;
+      if (currentMap.size === 0) return;
+      let changed = false;
+      const next = new Map(currentMap);
+      for (const token of currentMap.keys()) {
+        if (!text.includes(token)) {
+          next.delete(token);
+          changed = true;
+        }
+      }
+      if (changed) {
+        setInlinePasteMapSync(next);
+      }
+    };
+
+    const snapCursorOutOfChip = (
+      state: InputBufferState,
+      bias: 'left' | 'right' | 'nearest' = 'nearest',
+    ): InputBufferState => {
+      const tokens = new Set(inlinePasteMapRef.current.keys());
+      const containing = findChipContainingCursor(state.text, state.cursor, tokens);
+      if (!containing) return state;
+      if (bias === 'left') return { ...state, cursor: containing.start };
+      if (bias === 'right') return { ...state, cursor: containing.end };
+      const distStart = state.cursor - containing.start;
+      const distEnd = containing.end - state.cursor;
+      return {
+        ...state,
+        cursor: distStart <= distEnd ? containing.start : containing.end,
+      };
+    };
+
+    const deleteChipRange = (
+      state: InputBufferState,
+      start: number,
+      end: number,
+    ): InputBufferState => {
+      const chars = Array.from(state.text);
+      chars.splice(start, end - start);
+      return { text: chars.join(''), cursor: start };
+    };
+
+    const clearTextOnly = () => {
+      historyIdxRef.current = -1;
+      savedDraftRef.current = { text: '', inlinePastes: new Map() };
+      setInlinePasteMapSync(new Map());
+      setBufferSync(createEmptyBuffer());
+    };
+
+    const clearAttachmentsOnly = () => {
+      mediaAttachmentsRef.current = [];
       setMediaAttachments([]);
-      setMediaExpanded(false);
+      for (const p of pasteAttachmentsRef.current) {
+        if (!p.sent) {
+          removePastedText(semaRootDirRef.current, p.path);
+        }
+      }
+      setPasteAttachmentsSync([]);
     };
 
     const clearDraft = () => {
       resetEscStage();
-      clearMediaOnly();
+      clearAttachmentsOnly();
       clearTextOnly();
     };
 
@@ -580,7 +694,36 @@ export const TextInput: React.FC<TextInputProps> = ({
       if (shortcutsOpenRef.current) {
         onCloseShortcutsRef.current?.();
       }
-      setMediaAttachments((prev) => [...prev, ...items]);
+      setMediaAttachments((prev) => {
+        const next = [...prev, ...items];
+        mediaAttachmentsRef.current = next;
+        return next;
+      });
+    };
+
+    const appendPasteItem = (item: PendingPaste) => {
+      resetEscStage();
+      if (shortcutsOpenRef.current) {
+        onCloseShortcutsRef.current?.();
+      }
+      const next = [...pasteAttachmentsRef.current, item];
+      setPasteAttachmentsSync(next);
+    };
+
+    const insertInlinePasteChip = (text: string) => {
+      inlinePasteSeqRef.current += 1;
+      const nextInline: InlinePaste = {
+        id: inlinePasteSeqRef.current,
+        text,
+        lineCount: countPasteLines(text),
+        charCount: text.length,
+      };
+      const chipToken = formatPasteChip(nextInline);
+      const nextMap = new Map(inlinePasteMapRef.current);
+      nextMap.set(chipToken, nextInline);
+      setInlinePasteMapSync(nextMap);
+      const snapped = snapCursorOutOfChip(bufferRef.current, 'right');
+      setBufferSync(insertText(snapped, chipToken));
     };
 
     const handleClipboardPaste = (fallbackToText: boolean) => {
@@ -608,17 +751,21 @@ export const TextInput: React.FC<TextInputProps> = ({
     };
 
     const submitNow = (rawText: string) => {
-      const trimmed = rawText.trim();
+      const expandedRaw = expandInlinePastes(rawText, inlinePasteMapRef.current);
+      const trimmed = expandedRaw.trim();
       const activeMedia = mediaAttachmentsRef.current;
-      if (!trimmed && activeMedia.length === 0) {
+      const activePastes = pasteAttachmentsRef.current;
+      if (
+        !trimmed &&
+        activeMedia.length === 0 &&
+        activePastes.length === 0
+      ) {
         onEmptyEnterRef.current?.();
         return;
       }
 
-      const activePastes = extractActivePastes(trimmed, pasteMapRef.current);
-
       if (trimmed) {
-        localHistoryRef.current.push(rawText);
+        localHistoryRef.current.push(expandedRaw);
         if (localHistoryRef.current.length > MAX_HISTORY_ITEMS) {
           localHistoryRef.current.shift();
         }
@@ -630,12 +777,13 @@ export const TextInput: React.FC<TextInputProps> = ({
 
       resetEscStage();
       historyIdxRef.current = -1;
-      savedDraftRef.current = '';
-      // Detach paste files & media from local draft state (now owned by core session)
-      setPasteMap(new Map());
+      savedDraftRef.current = { text: '', inlinePastes: new Map() };
+      // Detach Tier-3 paste files & media from local draft state (now owned by core session)
+      setInlinePasteMapSync(new Map());
+      setPasteAttachmentsSync([]);
+      mediaAttachmentsRef.current = [];
       setMediaAttachments([]);
-      setMediaExpanded(false);
-      setBuffer(createEmptyBuffer());
+      setBufferSync(createEmptyBuffer());
       setDismissedTriggerKey('');
       onSubmitRef.current({
         text: trimmed,
@@ -667,30 +815,39 @@ export const TextInput: React.FC<TextInputProps> = ({
         }
       }
 
-      if (isLongPaste(text)) {
+      if (shortcutsOpenRef.current) {
+        onCloseShortcutsRef.current?.();
+      }
+
+      const tier = classifyPaste(text);
+      if (tier === 'attachment') {
         try {
           const { path } = savePastedText(semaRootDirRef.current, text);
           pasteSeqRef.current += 1;
-          const nextPaste: PendingPaste = {
+          appendPasteItem({
             id: pasteSeqRef.current,
             path,
             preview: makePastePreview(text),
             lineCount: countPasteLines(text),
             charCount: text.length,
-          };
-          const chipToken = formatPasteChip(nextPaste);
-          setPasteMap((prev) => {
-            const next = new Map(prev);
-            next.set(chipToken, nextPaste);
-            return next;
+            bytes: Buffer.byteLength(text, 'utf8'),
+            sent: false,
           });
-          setBuffer((prev) => insertText(prev, chipToken));
           return;
         } catch {
-          // Fall back to inline text insertion if disk write fails
+          // Fall back to Tier-2 inline fold if disk write fails
+          insertInlinePasteChip(text);
+          return;
         }
       }
-      setBuffer((prev) => insertText(prev, text));
+
+      if (tier === 'inline') {
+        insertInlinePasteChip(text);
+        return;
+      }
+
+      const snapped = snapCursorOutOfChip(bufferRef.current, 'right');
+      setBufferSync(insertText(snapped, text));
     };
 
     const handleKeyData = (seq: string) => {
@@ -706,7 +863,8 @@ export const TextInput: React.FC<TextInputProps> = ({
       if (seq === '\x03') {
         const currentHasDraft =
           bufferRef.current.text.length > 0 ||
-          mediaAttachmentsRef.current.length > 0;
+          mediaAttachmentsRef.current.length > 0 ||
+          pasteAttachmentsRef.current.length > 0;
         onCtrlCRef.current(currentHasDraft, clearDraft);
         return;
       }
@@ -717,19 +875,14 @@ export const TextInput: React.FC<TextInputProps> = ({
         return;
       }
 
-      // Ctrl+O: expand/collapse attached media list when media is attached,
-      // otherwise toggle global expanded/collapsed tool & thinking details
+      // Ctrl+O: cycle global expand/collapse state across feed, todos, and attachment drawers
       if (seq === '\x0f') {
-        if (mediaAttachmentsRef.current.length > 0) {
-          setMediaExpanded((prev) => !prev);
-          return;
-        }
         onToggleExpandRef.current?.();
         return;
       }
 
       // Esc: close completion popup, dismiss prediction, close shortcuts,
-      // or run media/text-clear/rewind state machine
+      // or run attachments/text-clear/rewind state machine
       if (seq === '\x1b') {
         if (popupOpen) {
           setDismissedTriggerKey(comp.triggerKey);
@@ -748,14 +901,16 @@ export const TextInput: React.FC<TextInputProps> = ({
         }
 
         const transition = resolveEscapeTransition({
-          hasMedia: mediaAttachmentsRef.current.length > 0,
+          hasMedia:
+            mediaAttachmentsRef.current.length > 0 ||
+            pasteAttachmentsRef.current.length > 0,
           hasText: bufferRef.current.text.length > 0,
           isProcessing: isProcessingRef.current,
           stage: escStageRef.current,
         });
 
         if (transition.clearMedia) {
-          clearMediaOnly();
+          clearAttachmentsOnly();
         }
         if (transition.clearText) {
           clearTextOnly();
@@ -778,14 +933,14 @@ export const TextInput: React.FC<TextInputProps> = ({
               Math.max(0, Math.min(comp.selectedIndex, comp.items.length - 1))
             ];
           if (item) {
-            setBuffer((prev) =>
-              applyCompletion(prev, comp.trigger!, item.insertText),
+            setBufferSync(
+              applyCompletion(bufferRef.current, comp.trigger, item.insertText),
             );
           }
           return;
         }
         if (activePredictionRef.current) {
-          setBuffer(createBufferFromText(activePredictionRef.current));
+          setBufferSync(createBufferFromText(activePredictionRef.current));
           setPredictionDismissed(true);
           return;
         }
@@ -799,7 +954,8 @@ export const TextInput: React.FC<TextInputProps> = ({
         seq === '\x1b[13;2u' ||
         seq === '\x1b[27;2;13~'
       ) {
-        setBuffer((prev) => insertText(prev, '\n'));
+        const snapped = snapCursorOutOfChip(bufferRef.current, 'right');
+        setBufferSync(insertText(snapped, '\n'));
         return;
       }
 
@@ -814,13 +970,14 @@ export const TextInput: React.FC<TextInputProps> = ({
             if (
               item.kind === 'slash' &&
               item.submitOnEnter &&
-              pasteMapRef.current.size === 0
+              pasteAttachmentsRef.current.length === 0 &&
+              inlinePasteMapRef.current.size === 0
             ) {
               submitNow(item.insertText);
               return;
             }
-            setBuffer((prev) =>
-              applyCompletion(prev, comp.trigger!, item.insertText),
+            setBufferSync(
+              applyCompletion(bufferRef.current, comp.trigger, item.insertText),
             );
             return;
           }
@@ -829,71 +986,115 @@ export const TextInput: React.FC<TextInputProps> = ({
         const current = bufferRef.current;
         const chars = Array.from(current.text);
         if (current.cursor > 0 && chars[current.cursor - 1] === '\\') {
-          setBuffer((prev) => insertText(backspace(prev), '\n'));
+          setBufferSync(insertText(backspace(current), '\n'));
           return;
         }
         submitNow(current.text);
         return;
       }
 
-      // Backspace (\x7f or \x08): delete entire inline paste chip atomically if cursor is right after it
+      // Backspace (\x7f or \x08): delete entire Tier-2 inline chip atomically
       if (seq === '\x7f' || seq === '\x08') {
         const current = bufferRef.current;
-        const chipTokens = new Set(pasteMapRef.current.keys());
-        const chipMatch = findChipEndingAtCursor(
-          current.text,
-          current.cursor,
-          chipTokens,
-        );
-        if (chipMatch) {
-          const chars = Array.from(current.text);
-          chars.splice(chipMatch.start, chipMatch.end - chipMatch.start);
-          setBuffer({ text: chars.join(''), cursor: chipMatch.start });
-          return;
-        }
-        setBuffer((prev) => backspace(prev));
+        const chipTokens = new Set(inlinePasteMapRef.current.keys());
+        const chipMatch =
+          findChipEndingAtCursor(current.text, current.cursor, chipTokens) ??
+          findChipContainingCursor(current.text, current.cursor, chipTokens);
+        const next = chipMatch
+          ? deleteChipRange(current, chipMatch.start, chipMatch.end)
+          : backspace(current);
+        setBufferSync(next);
+        pruneInlinePastesForText(next.text);
         return;
       }
 
-      // Delete (\x1b[3~)
+      // Delete (\x1b[3~): delete entire Tier-2 inline chip atomically when before it
       if (seq === '\x1b[3~') {
-        setBuffer((prev) => deleteForward(prev));
+        const current = bufferRef.current;
+        const chipTokens = new Set(inlinePasteMapRef.current.keys());
+        const chipMatch =
+          findChipStartingAtCursor(current.text, current.cursor, chipTokens) ??
+          findChipContainingCursor(current.text, current.cursor, chipTokens);
+        const next = chipMatch
+          ? deleteChipRange(current, chipMatch.start, chipMatch.end)
+          : deleteForward(current);
+        setBufferSync(next);
+        pruneInlinePastesForText(next.text);
         return;
       }
 
       // Ctrl+A / Home
       if (seq === '\x01' || seq === '\x1b[H' || seq === '\x1bOH') {
-        setBuffer((prev) => moveLineStart(prev));
+        setBufferSync(moveLineStart(bufferRef.current));
         return;
       }
 
       // Ctrl+E / End
       if (seq === '\x05' || seq === '\x1b[F' || seq === '\x1bOF') {
-        setBuffer((prev) => moveLineEnd(prev));
+        setBufferSync(moveLineEnd(bufferRef.current));
         return;
       }
 
       // Ctrl+U / Ctrl+K / Ctrl+W
       if (seq === '\x15') {
-        setBuffer((prev) => deleteToLineStart(prev));
+        const next = deleteToLineStart(
+          snapCursorOutOfChip(bufferRef.current, 'left'),
+        );
+        setBufferSync(next);
+        pruneInlinePastesForText(next.text);
         return;
       }
       if (seq === '\x0b') {
-        setBuffer((prev) => deleteToLineEnd(prev));
+        const next = deleteToLineEnd(
+          snapCursorOutOfChip(bufferRef.current, 'right'),
+        );
+        setBufferSync(next);
+        pruneInlinePastesForText(next.text);
         return;
       }
       if (seq === '\x17') {
-        setBuffer((prev) => deleteWordBack(prev));
+        const current = bufferRef.current;
+        const chipTokens = new Set(inlinePasteMapRef.current.keys());
+        const chipMatch =
+          findChipEndingAtCursor(current.text, current.cursor, chipTokens) ??
+          findChipContainingCursor(current.text, current.cursor, chipTokens);
+        const next = chipMatch
+          ? deleteChipRange(current, chipMatch.start, chipMatch.end)
+          : deleteWordBack(current);
+        setBufferSync(next);
+        pruneInlinePastesForText(next.text);
         return;
       }
 
-      // Arrow keys
+      // Arrow keys (jump atomically over Tier-2 inline paste chips)
       if (seq === '\x1b[D') {
-        setBuffer((prev) => moveLeft(prev));
+        const current = bufferRef.current;
+        const chipTokens = new Set(inlinePasteMapRef.current.keys());
+        const ending = findChipEndingAtCursor(
+          current.text,
+          current.cursor,
+          chipTokens,
+        );
+        if (ending) {
+          setBufferSync({ ...current, cursor: ending.start });
+          return;
+        }
+        setBufferSync(snapCursorOutOfChip(moveLeft(current), 'left'));
         return;
       }
       if (seq === '\x1b[C') {
-        setBuffer((prev) => moveRight(prev));
+        const current = bufferRef.current;
+        const chipTokens = new Set(inlinePasteMapRef.current.keys());
+        const starting = findChipStartingAtCursor(
+          current.text,
+          current.cursor,
+          chipTokens,
+        );
+        if (starting) {
+          setBufferSync({ ...current, cursor: starting.end });
+          return;
+        }
+        setBufferSync(snapCursorOutOfChip(moveRight(current), 'right'));
         return;
       }
       if (seq === '\x1b[A') {
@@ -905,18 +1106,22 @@ export const TextInput: React.FC<TextInputProps> = ({
         }
         const res = moveVertical(bufferRef.current, -1);
         if (!res.atBoundary) {
-          setBuffer(res.state);
+          setBufferSync(snapCursorOutOfChip(res.state, 'nearest'));
           return;
         }
         const history = mergedHistoryRef.current;
         if (history.length === 0) return;
         if (historyIdxRef.current === -1) {
-          savedDraftRef.current = bufferRef.current.text;
+          savedDraftRef.current = {
+            text: bufferRef.current.text,
+            inlinePastes: new Map(inlinePasteMapRef.current),
+          };
           historyIdxRef.current = history.length - 1;
         } else if (historyIdxRef.current > 0) {
           historyIdxRef.current -= 1;
         }
-        setBuffer(createBufferFromText(history[historyIdxRef.current]));
+        setInlinePasteMapSync(new Map());
+        setBufferSync(createBufferFromText(history[historyIdxRef.current]));
         return;
       }
       if (seq === '\x1b[B') {
@@ -928,17 +1133,19 @@ export const TextInput: React.FC<TextInputProps> = ({
         }
         const res = moveVertical(bufferRef.current, 1);
         if (!res.atBoundary) {
-          setBuffer(res.state);
+          setBufferSync(snapCursorOutOfChip(res.state, 'nearest'));
           return;
         }
         const history = mergedHistoryRef.current;
         if (historyIdxRef.current === -1) return;
         if (historyIdxRef.current < history.length - 1) {
           historyIdxRef.current += 1;
-          setBuffer(createBufferFromText(history[historyIdxRef.current]));
+          setInlinePasteMapSync(new Map());
+          setBufferSync(createBufferFromText(history[historyIdxRef.current]));
         } else {
           historyIdxRef.current = -1;
-          setBuffer(createBufferFromText(savedDraftRef.current));
+          setInlinePasteMapSync(new Map(savedDraftRef.current.inlinePastes));
+          setBufferSync(createBufferFromText(savedDraftRef.current.text));
         }
         return;
       }
@@ -965,7 +1172,8 @@ export const TextInput: React.FC<TextInputProps> = ({
         if (shortcutsOpenRef.current) {
           onCloseShortcutsRef.current?.();
         }
-        setBuffer((prev) => insertText(prev, printable));
+        const snapped = snapCursorOutOfChip(bufferRef.current, 'right');
+        setBufferSync(insertText(snapped, printable));
       }
     };
 
@@ -990,6 +1198,7 @@ export const TextInput: React.FC<TextInputProps> = ({
   const { line: cursorLine, col: cursorCol, lines } = getCursorLineCol(buffer);
   const accentColor = resolveColor(theme, 'accent');
   const mutedColor = resolveColor(theme, 'muted');
+  const subtleColor = resolveColor(theme, 'subtle');
   const showPopup =
     active &&
     trigger !== null &&
@@ -997,8 +1206,8 @@ export const TextInput: React.FC<TextInputProps> = ({
     (completionItems.length > 0 || (trigger.kind === 'file' && filesLoading));
 
   const chipTokens = useMemo(
-    () => new Set(pasteMap.keys()),
-    [pasteMap],
+    () => new Set(inlinePasteMap.keys()),
+    [inlinePasteMap],
   );
 
   const renderStyledSegments = (text: string, keyPrefix: string) => {
@@ -1014,28 +1223,102 @@ export const TextInput: React.FC<TextInputProps> = ({
     );
   };
 
-  const renderMediaBar = () => {
-    if (mediaAttachments.length === 0) return null;
-    const count = mediaAttachments.length;
+  const renderAttachmentBar = () => {
+    const mediaCount = mediaAttachments.length;
+    const pasteCount = pasteAttachments.length;
+    const totalCount = mediaCount + pasteCount;
+    if (totalCount === 0) return null;
 
-    if (!mediaExpanded) {
-      if (count === 1) {
+    const maxRowWidth = Math.max(20, terminalWidth - 2);
+    const renderPasteRow = (
+      key: string,
+      prefix: string,
+      item: PendingPaste,
+    ) => {
+      const bytes = item.bytes ?? Buffer.byteLength(item.preview, 'utf8');
+      const unit = item.lineCount === 1 ? 'line' : 'lines';
+      const href = resolveLocalFileUrl(item.path) ?? undefined;
+      const meta = `pasted · ${formatMediaSize(bytes)} · ${item.lineCount} ${unit}`;
+      const lead = `${prefix}${meta}`;
+      const previewBudget = maxRowWidth - displayWidth(lead) - 3;
+      const fallbackText = item.preview || 'pasted-text.txt';
+
+      if (previewBudget >= 6) {
+        const clippedPreview = truncateEnd(fallbackText, previewBudget);
+        const linkedPreview = formatTerminalHyperlink(
+          clippedPreview,
+          href,
+          subtleColor,
+        );
+        return (
+          <Text key={key} color={mutedColor}>
+            {`${lead} · `}
+            {linkedPreview}
+          </Text>
+        );
+      }
+
+      const clippedMeta = truncateEnd(
+        meta,
+        Math.max(6, maxRowWidth - displayWidth(prefix)),
+      );
+      const linkedMeta = formatTerminalHyperlink(clippedMeta, href, subtleColor);
+      return (
+        <Text key={key} color={mutedColor}>
+          {prefix}
+          {linkedMeta}
+        </Text>
+      );
+    };
+
+    // Single attachment: always render compact single-line view without fold toggle
+    if (totalCount === 1) {
+      if (mediaCount === 1) {
         const item = mediaAttachments[0];
         return (
           <Box paddingX={1}>
             <Text color={mutedColor} wrap="truncate-end">
-              ▸ 📎 1 media attached ({item.source}, {formatMediaSize(item.bytes)}, {item.mediaType})
+              {`${FEED_ICONS.attachment} 1 image attached (${item.source}, ${formatMediaSize(item.bytes)}, ${item.mediaType})`}
             </Text>
           </Box>
         );
       }
       return (
         <Box paddingX={1}>
+          {renderPasteRow(
+            `paste-${pasteAttachments[0].id}`,
+            `${FEED_ICONS.attachment} `,
+            pasteAttachments[0],
+          )}
+        </Box>
+      );
+    }
+
+    const totalBytes =
+      mediaAttachments.reduce((sum, item) => sum + item.bytes, 0) +
+      pasteAttachments.reduce(
+        (sum, item) =>
+          sum + (item.bytes ?? Buffer.byteLength(item.preview, 'utf8')),
+        0,
+      );
+    const summary = formatAttachmentSummary(
+      mediaCount,
+      pasteCount,
+      formatMediaSize(totalBytes),
+    );
+
+    if (!attachmentsExpanded) {
+      return (
+        <Box paddingX={1}>
           <Text wrap="truncate-end">
-            <Text color={mutedColor}>
-              ▸ 📎 {count} media attached
-            </Text>
-            <ExpandHint expanded={false} mode="toggle" theme={theme} prefix="  " />
+            <Text color={mutedColor}>{`${UI_ICONS.collapsed} ${FEED_ICONS.attachment} ${summary}`}</Text>
+            <ExpandHint
+              level={expandLevel}
+              hasToolGroups={hasToolGroups}
+              mode="toggle"
+              theme={theme}
+              prefix="  "
+            />
           </Text>
         </Box>
       );
@@ -1043,16 +1326,28 @@ export const TextInput: React.FC<TextInputProps> = ({
 
     return (
       <Box flexDirection="column" paddingX={1}>
-        <Text color={mutedColor} wrap="truncate-end">
-          ▾ 📎 {count} media attached
+        <Text wrap="truncate-end">
+          <Text color={mutedColor}>{`${UI_ICONS.expanded} ${FEED_ICONS.attachment} ${summary}`}</Text>
+          <ExpandHint
+            level={expandLevel}
+            hasToolGroups={hasToolGroups}
+            mode="toggle"
+            theme={theme}
+            prefix="  "
+          />
         </Text>
         {mediaAttachments.map((item, idx) => (
-          <Text key={item.id} color={mutedColor} wrap="truncate-end">
-            {'    '}
-            {idx + 1}. {item.source} · {formatMediaSize(item.bytes)} · {item.mediaType}
+          <Text key={`img-${item.id}`} color={mutedColor} wrap="truncate-end">
+            {`    ${idx + 1}. ${item.source} · ${formatMediaSize(item.bytes)} · ${item.mediaType}`}
           </Text>
         ))}
-        <ExpandHint expanded={true} mode="toggle" theme={theme} />
+        {pasteAttachments.map((item, idx) =>
+          renderPasteRow(
+            `paste-${item.id}`,
+            `    ${mediaCount + idx + 1}. `,
+            item,
+          ),
+        )}
       </Box>
     );
   };
@@ -1066,9 +1361,7 @@ export const TextInput: React.FC<TextInputProps> = ({
               &gt;{' '}
             </Text>
             <Text inverse> </Text>
-            <Text color={mutedColor} dimColor>
-              press esc again to rewind
-            </Text>
+            <Text color={subtleColor}>press esc again to rewind</Text>
           </Box>
         );
       }
@@ -1086,16 +1379,16 @@ export const TextInput: React.FC<TextInputProps> = ({
               &gt;{' '}
             </Text>
             <Text inverse>{firstChar}</Text>
-            <Text color={mutedColor} dimColor>
-              {rest}
-            </Text>
-            <Text color={mutedColor} dimColor>
-              {' '}
-              [Tab]
-            </Text>
+            <Text color={subtleColor}>{rest}</Text>
+            <Text color={subtleColor}> [Tab]</Text>
           </Box>
         );
       }
+
+      const emptyPlaceholder =
+        active && hasAttachments
+          ? 'press esc to clear attachments'
+          : placeholder;
 
       return (
         <Box>
@@ -1105,14 +1398,10 @@ export const TextInput: React.FC<TextInputProps> = ({
           {active ? (
             <>
               <Text inverse> </Text>
-              <Text color={mutedColor} dimColor>
-                {placeholder}
-              </Text>
+              <Text color={subtleColor}>{emptyPlaceholder}</Text>
             </>
           ) : (
-            <Text color={mutedColor} dimColor>
-              {placeholder}
-            </Text>
+            <Text color={subtleColor}>{emptyPlaceholder}</Text>
           )}
         </Box>
       );
@@ -1121,7 +1410,7 @@ export const TextInput: React.FC<TextInputProps> = ({
     return (
       <Box flexDirection="column">
         {lines.map((lineText, idx) => {
-          const prefix = idx === 0 ? '> ' : '  ';
+          const prefix = idx === 0 ? `${FEED_ICONS.userPrompt} ` : '  ';
           if (!active || idx !== cursorLine) {
             return (
               <Text key={idx} wrap="wrap">
@@ -1166,8 +1455,8 @@ export const TextInput: React.FC<TextInputProps> = ({
           loading={trigger.kind === 'file' && filesLoading}
         />
       ) : null}
-      {mediaAttachments.length > 0 ? (
-        <Box flexDirection="column">{renderMediaBar()}</Box>
+      {mediaAttachments.length > 0 || pasteAttachments.length > 0 ? (
+        <Box flexDirection="column">{renderAttachmentBar()}</Box>
       ) : null}
       <Box
         flexDirection="column"
@@ -1176,8 +1465,7 @@ export const TextInput: React.FC<TextInputProps> = ({
         borderBottom
         borderLeft={false}
         borderRight={false}
-        borderColor={mutedColor}
-        borderDimColor
+        borderColor={subtleColor}
       >
         {renderInputBody()}
       </Box>

@@ -1,3 +1,4 @@
+import type { PasteRef } from '../input/pasteAttachments.js';
 import type { FeedBlock, ForkPreviewData } from './types.js';
 
 const MAX_SNIPPET_CHARS = 320;
@@ -13,6 +14,8 @@ export interface TurnItem {
   readonly title: string;
   /** Full original user prompt text for restoring into the input box on rewind. */
   readonly rawText: string;
+  /** Attached long-paste file references (Tier 3) for restoring on rewind. */
+  readonly pastes?: readonly PasteRef[];
   /** Plain single-line summary of the assistant's final reply in this turn, if completed. */
   readonly conclusion?: string;
   /** Number of tool invocations in this turn. */
@@ -142,8 +145,11 @@ export function extractTurnItems(
   return groups.map((group, idx) => {
     const first = group.blocks[0];
     const rawText = first.kind === 'user' ? first.text : '';
+    const pastes = first.kind === 'user' ? first.pastes : undefined;
     const title =
-      first.kind === 'user' ? toPlainSnippet(first.text) || '(empty)' : '';
+      first.kind === 'user'
+        ? toPlainSnippet(first.text || first.pastes?.[0]?.preview || '') || '(empty)'
+        : '';
     const uuid = first.kind === 'user' ? first.uuid : undefined;
     const timestamp = first.kind === 'user' ? first.timestamp : 0;
 
@@ -168,6 +174,7 @@ export function extractTurnItems(
       uuid,
       title,
       rawText,
+      ...(pastes && pastes.length > 0 ? { pastes } : {}),
       conclusion,
       toolCount,
       timestamp,

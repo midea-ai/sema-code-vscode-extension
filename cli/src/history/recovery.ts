@@ -30,7 +30,9 @@ export function deriveTranscriptTitle(
 
   for (const block of snapshot.committedBlocks) {
     if (block.kind === 'user') {
-      const snippet = normalizeTitleSnippet(block.text);
+      const snippet = normalizeTitleSnippet(
+        block.text || block.pastes?.[0]?.preview || '',
+      );
       if (snippet) return snippet;
     }
   }
@@ -99,7 +101,6 @@ export function recoverTranscriptSnapshot(
       kind: 'system',
       id: `recover-${now}`,
       level: 'warning',
-      title: lang === 'en' ? 'Session Restored' : '会话恢复',
       text:
         lang === 'en'
           ? 'Previous session ended unexpectedly; history has been restored.'

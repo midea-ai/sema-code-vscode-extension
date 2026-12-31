@@ -3,11 +3,16 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 
 /**
- * Long-paste attachment storage & prompt template helpers.
- * Mirrors `src/utils/pasteAttachments.ts` and `src/webview/common/paste.ts`
- * so `sema-core` recognizes `<semaRoot>/attachments/<uuid>/pasted-text.txt`
- * as a trusted `@` file reference.
+ * Three-tier paste helpers & long-paste attachment storage:
+ * - Tier 1 (short): inserted directly into the input buffer
+ * - Tier 2 (inline): folded into an atomic inline chip `[Pasted #N · M lines]`
+ *   in the input buffer, expanded verbatim back into text on submit
+ * - Tier 3 (attachment): mirrors `src/utils/pasteAttachments.ts` and
+ *   `src/webview/common/paste.ts` — saved under `<semaRoot>/attachments/<uuid>/pasted-text.txt`
+ *   so `sema-core` recognizes it as a trusted `@` file reference.
  */
+
+export type PasteTier = 'short' | 'inline' | 'attachment';
 
 export interface PasteRef {
   /** Absolute path: `<semaRoot>/attachments/<uuid>/pasted-text.txt` */
@@ -20,8 +25,21 @@ export interface PendingPaste extends PasteRef {
   readonly id: number;
   readonly lineCount: number;
   readonly charCount: number;
+  /** Byte size of the UTF-8 pasted content (for attachment bar display). */
+  readonly bytes?: number;
+  /** True when restored from retract/rewind; removing chip must not delete disk file. */
+  readonly sent?: boolean;
 }
 
+export interface InlinePaste {
+  readonly id: number;
+  readonly text: string;
+  readonly lineCount: number;
+  readonly charCount: number;
+}
+
+export const INLINE_PASTE_MIN_CHARS = 500;
+export const INLINE_PASTE_MIN_LINES = 8;
 export const PASTE_MIN_CHARS = 3000;
 export const PASTE_MIN_LINES = 100;
 const PREVIEW_LEN = 80;
@@ -33,6 +51,8 @@ const FILE_NAME = 'pasted-text.txt';
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 const PASTE_LINE_RE =
   /^## "(.*)": @"([^"]+[\\/]attachments[\\/][^\\/"]+[\\/]pasted-text\.txt)"$/;
+const PASTE_ATTACHMENT_PATH_RE =
+  /(?:^|[\\/])attachments[\\/][0-9a-f-]{36}[\\/]pasted-text\.txt$/i;
 
 export function countPasteLines(text: string): number {
   if (!text) return 0;
@@ -41,6 +61,25 @@ export function countPasteLines(text: string): number {
 
 export function isLongPaste(text: string): boolean {
   return text.length >= PASTE_MIN_CHARS || countPasteLines(text) >= PASTE_MIN_LINES;
+}
+
+export function isInlinePaste(text: string): boolean {
+  if (isLongPaste(text)) return false;
+  return (
+    text.length >= INLINE_PASTE_MIN_CHARS ||
+    countPasteLines(text) >= INLINE_PASTE_MIN_LINES
+  );
+}
+
+export function classifyPaste(text: string): PasteTier {
+  if (isLongPaste(text)) return 'attachment';
+  if (isInlinePaste(text)) return 'inline';
+  return 'short';
+}
+
+export function isPasteAttachmentRefPath(rawPath: string | undefined | null): boolean {
+  if (!rawPath) return false;
+  return PASTE_ATTACHMENT_PATH_RE.test(rawPath.trim());
 }
 
 export function makePastePreview(text: string): string {
@@ -83,9 +122,40 @@ export function extractPasteRequestText(
   return lines.slice(end + 1).join('\n');
 }
 
-export function formatPasteChip(paste: PendingPaste): string {
+export function formatPasteChip(
+  paste:
+    | PendingPaste
+    | InlinePaste
+    | Pick<PendingPaste, 'id' | 'lineCount' | 'charCount'>,
+): string {
+  if (paste.lineCount <= 1 && paste.charCount > 0) {
+    return `[Pasted #${paste.id} · ${paste.charCount} chars]`;
+  }
   const unit = paste.lineCount === 1 ? 'line' : 'lines';
   return `[Pasted #${paste.id} · ${paste.lineCount} ${unit}]`;
+}
+
+/**
+ * Format a unified attachment summary shared by the input box bar and user bubbles,
+ * e.g. `2 images attached (17 KB)`, `2 pasted texts attached (15 KB)`,
+ * or `2 images, 1 pasted text attached (25 KB)`.
+ */
+export function formatAttachmentSummary(
+  imageCount: number,
+  pasteCount: number,
+  totalBytesText?: string,
+): string {
+  const parts: string[] = [];
+  if (imageCount > 0) {
+    parts.push(`${imageCount} ${imageCount === 1 ? 'image' : 'images'}`);
+  }
+  if (pasteCount > 0) {
+    parts.push(
+      `${pasteCount} ${pasteCount === 1 ? 'pasted text' : 'pasted texts'}`,
+    );
+  }
+  const base = `${parts.join(', ')} attached`;
+  return totalBytesText ? `${base} (${totalBytesText})` : base;
 }
 
 export interface LineSegment {
@@ -93,8 +163,16 @@ export interface LineSegment {
   readonly isChip: boolean;
 }
 
+export interface ChipRange {
+  readonly token: string;
+  /** Inclusive start index measured in Unicode codepoints. */
+  readonly start: number;
+  /** Exclusive end index measured in Unicode codepoints. */
+  readonly end: number;
+}
+
 /**
- * Split a single line into plain text and known inline `[Pasted #N · M lines]` chip segments.
+ * Split a single line into plain text and known inline `[Pasted #N · ...]` chip segments.
  */
 export function tokenizeLineWithPastes(
   lineText: string,
@@ -139,25 +217,130 @@ export function tokenizeLineWithPastes(
 }
 
 /**
+ * Find all non-overlapping occurrences of known inline chip tokens in `text`,
+ * returning Unicode codepoint ranges `[start, end)` in document order.
+ */
+export function findChipRanges(
+  text: string,
+  chipTokens: ReadonlySet<string>,
+): ChipRange[] {
+  if (!text || chipTokens.size === 0) return [];
+  const tokens = [...chipTokens].filter(Boolean);
+  if (tokens.length === 0) return [];
+
+  const ranges: ChipRange[] = [];
+  let pos = 0;
+  let cpPos = 0;
+
+  while (pos < text.length) {
+    let bestIdx = -1;
+    let bestToken = '';
+    for (const tok of tokens) {
+      const idx = text.indexOf(tok, pos);
+      if (idx !== -1 && (bestIdx === -1 || idx < bestIdx)) {
+        bestIdx = idx;
+        bestToken = tok;
+      }
+    }
+    if (bestIdx === -1) break;
+
+    if (bestIdx > pos) {
+      cpPos += Array.from(text.slice(pos, bestIdx)).length;
+    }
+    const tokenCpLen = Array.from(bestToken).length;
+    ranges.push({ token: bestToken, start: cpPos, end: cpPos + tokenCpLen });
+    cpPos += tokenCpLen;
+    pos = bestIdx + bestToken.length;
+  }
+
+  return ranges;
+}
+
+/**
  * If the cursor (measured in Unicode codepoints) sits immediately after a known
- * inline paste chip token, return its `[start, end)` codepoint range for atomic deletion.
+ * inline paste chip token, return its `[start, end)` codepoint range for atomic deletion/jump.
  */
 export function findChipEndingAtCursor(
   text: string,
   cursor: number,
   chipTokens: ReadonlySet<string>,
-): { token: string; start: number; end: number } | null {
+): ChipRange | null {
   if (cursor <= 0 || chipTokens.size === 0) return null;
-  const chars = Array.from(text);
-  const beforeCursor = chars.slice(0, cursor).join('');
-
-  for (const token of chipTokens) {
-    if (token && beforeCursor.endsWith(token)) {
-      const tokenLen = Array.from(token).length;
-      return { token, start: cursor - tokenLen, end: cursor };
-    }
+  for (const range of findChipRanges(text, chipTokens)) {
+    if (range.end === cursor) return range;
   }
   return null;
+}
+
+/**
+ * If the cursor (measured in Unicode codepoints) sits immediately before a known
+ * inline paste chip token, return its `[start, end)` codepoint range for atomic forward delete/jump.
+ */
+export function findChipStartingAtCursor(
+  text: string,
+  cursor: number,
+  chipTokens: ReadonlySet<string>,
+): ChipRange | null {
+  if (cursor < 0 || chipTokens.size === 0) return null;
+  for (const range of findChipRanges(text, chipTokens)) {
+    if (range.start === cursor) return range;
+  }
+  return null;
+}
+
+/**
+ * If the cursor sits strictly inside a known inline chip (`start < cursor < end`),
+ * return that chip's range so navigation can snap outside it.
+ */
+export function findChipContainingCursor(
+  text: string,
+  cursor: number,
+  chipTokens: ReadonlySet<string>,
+): ChipRange | null {
+  if (cursor <= 0 || chipTokens.size === 0) return null;
+  for (const range of findChipRanges(text, chipTokens)) {
+    if (range.start < cursor && cursor < range.end) return range;
+  }
+  return null;
+}
+
+/**
+ * Single-pass expansion of all known Tier-2 inline paste tokens back into their
+ * verbatim pasted content. Single-pass ensures pasted content that happens to
+ * look like another chip token is never double-expanded.
+ */
+export function expandInlinePastes(
+  text: string,
+  inlinePastes: ReadonlyMap<string, InlinePaste>,
+): string {
+  if (!text || inlinePastes.size === 0) return text;
+  const tokens = [...inlinePastes.keys()].filter(Boolean);
+  if (tokens.length === 0) return text;
+
+  let out = '';
+  let pos = 0;
+  while (pos < text.length) {
+    let bestIdx = -1;
+    let bestToken = '';
+    for (const tok of tokens) {
+      const idx = text.indexOf(tok, pos);
+      if (idx !== -1 && (bestIdx === -1 || idx < bestIdx)) {
+        bestIdx = idx;
+        bestToken = tok;
+      }
+    }
+    if (bestIdx === -1) {
+      out += text.slice(pos);
+      break;
+    }
+    if (bestIdx > pos) {
+      out += text.slice(pos, bestIdx);
+    }
+    const paste = inlinePastes.get(bestToken);
+    out += paste ? paste.text : bestToken;
+    pos = bestIdx + bestToken.length;
+  }
+  return out;
 }
 
 /**
