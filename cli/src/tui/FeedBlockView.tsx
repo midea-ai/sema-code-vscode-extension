@@ -105,7 +105,15 @@ export const FeedBlockView: React.FC<FeedBlockViewProps> = ({
       }
       const lines = block.text ? block.text.split(/\r?\n/) : [];
       const mediaCount = block.attachments?.length ?? 0;
-      const pasteCount = block.pastes?.length ?? 0;
+      // 文件不存在且没有正文预览时不显示；有正文预览时照常展示预览（无链接、点击不开）
+      const resolvedPastes = (block.pastes ?? [])
+        .map((item) => ({
+          item,
+          preview: item.preview?.trim() ?? '',
+          href: resolveLocalFileUrl(item.path) ?? undefined,
+        }))
+        .filter(({ preview, href }) => Boolean(href || preview));
+      const pasteCount = resolvedPastes.length;
       const totalAttachments = mediaCount + pasteCount;
       const hasTextLines = lines.length > 0;
       const mutedColor = resolveColor(theme, 'muted');
@@ -203,15 +211,14 @@ export const FeedBlockView: React.FC<FeedBlockViewProps> = ({
               );
             })()}
             {totalAttachments === 1 && pasteCount === 1 && (() => {
-              const item = block.pastes![0];
-              const href = resolveLocalFileUrl(item.path) ?? undefined;
+              const { preview, href } = resolvedPastes[0];
               const prefix = `${FEED_ICONS.attachment} `;
               const maxLabelWidth = Math.max(
                 10,
                 maxContentWidth - displayWidth(prefix),
               );
               const clipped = truncateEnd(
-                item.preview || 'pasted-text.txt',
+                preview || 'pasted-text.txt',
                 maxLabelWidth,
               );
               const label = formatTerminalHyperlink(clipped, href, subtleColor);
@@ -250,15 +257,14 @@ export const FeedBlockView: React.FC<FeedBlockViewProps> = ({
                   )
                 : [];
               const pasteItems = isFullExpanded
-                ? (block.pastes ?? []).map((item, idx) => {
-                    const href = resolveLocalFileUrl(item.path) ?? undefined;
+                ? resolvedPastes.map(({ item, preview, href }, idx) => {
                     const prefix = `${mediaCount + idx + 1}. `;
                     const maxLabelWidth = Math.max(
                       10,
                       maxContentWidth - displayWidth(prefix),
                     );
                     const clipped = truncateEnd(
-                      item.preview || 'pasted-text.txt',
+                      preview || 'pasted-text.txt',
                       maxLabelWidth,
                     );
                     return {
@@ -393,15 +399,14 @@ export const FeedBlockView: React.FC<FeedBlockViewProps> = ({
               </Box>
             )}
             {totalAttachments === 1 && pasteCount === 1 && (() => {
-              const item = block.pastes![0];
-              const href = resolveLocalFileUrl(item.path) ?? undefined;
+              const { preview, href } = resolvedPastes[0];
               const prefix = `${FEED_ICONS.attachment} `;
               const maxLabelWidth = Math.max(
                 10,
                 terminalWidth - GUTTER_WIDTH * 2 - displayWidth(prefix),
               );
               const clipped = truncateEnd(
-                item.preview || 'pasted-text.txt',
+                preview || 'pasted-text.txt',
                 maxLabelWidth,
               );
               const label = formatTerminalHyperlink(clipped, href, subtleColor);
@@ -477,15 +482,14 @@ export const FeedBlockView: React.FC<FeedBlockViewProps> = ({
                       ))
                     : null}
                   {isFullExpanded
-                    ? (block.pastes ?? []).map((item, idx) => {
-                        const href = resolveLocalFileUrl(item.path) ?? undefined;
+                    ? resolvedPastes.map(({ item, preview, href }, idx) => {
                         const prefix = `  ${mediaCount + idx + 1}. `;
                         const maxLabelWidth = Math.max(
                           10,
                           terminalWidth - GUTTER_WIDTH * 2 - displayWidth(prefix),
                         );
                         const clipped = truncateEnd(
-                          item.preview || 'pasted-text.txt',
+                          preview || 'pasted-text.txt',
                           maxLabelWidth,
                         );
                         const label = formatTerminalHyperlink(
@@ -499,7 +503,7 @@ export const FeedBlockView: React.FC<FeedBlockViewProps> = ({
                               <Text> </Text>
                             </Box>
                             <Box flexGrow={1} flexShrink={1}>
-                              <Text color={subtleColor}>
+                              <Text color={subtleColor} wrap="truncate-end">
                                 {prefix}
                                 {label}
                               </Text>
