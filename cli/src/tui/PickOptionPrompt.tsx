@@ -4,6 +4,7 @@ import type {
   PickOptionQuestion,
   PickOptionRequest,
 } from '../session/types.js';
+import { STATUS_ICONS, UI_ICONS } from '../render/icons.js';
 import { resolveColor, type ThemePalette } from '../render/theme.js';
 
 export type PickOptionAnswerValue = string | readonly string[] | null;
@@ -23,10 +24,9 @@ export function formatPickOptionAnswers(
     const val = values.get(q.id);
     let rendered = '(skipped)';
     if (Array.isArray(val)) {
-      rendered = val.length > 0 ? val.join(', ') : '(skipped)';
+      rendered = val.length > 0 ? val.join('; ') : '(skipped)';
     } else if (typeof val === 'string') {
-      const trimmed = val.trim();
-      rendered = trimmed ? trimmed.replace(/\r?\n/g, ' / ') : '(skipped)';
+      rendered = val.trim() || '(skipped)';
     }
     lines.push(`- ${q.label}: ${rendered}`);
   }
@@ -434,7 +434,9 @@ export const PickOptionPrompt: React.FC<PickOptionPromptProps> = ({
             return (
               <Text key={`${currentQuestion.id}-${idx}`} wrap="wrap">
                 <Text color={active ? accent : muted} bold={active}>
-                  {active ? '❯ ● ' : '  ○ '}
+                  {active
+                    ? `${UI_ICONS.pointer} ${STATUS_ICONS.active} `
+                    : `  ${STATUS_ICONS.inactive} `}
                   {idx + 1}. {opt}
                 </Text>
               </Text>
@@ -456,7 +458,7 @@ export const PickOptionPrompt: React.FC<PickOptionPromptProps> = ({
                 return (
                   <Text key={`${currentQuestion.id}-${idx}`} wrap="wrap">
                     <Text color={active ? accent : muted} bold={active}>
-                      {active ? '❯ ' : '  '}
+                      {active ? `${UI_ICONS.pointer} ` : '  '}
                       {idx + 1}. {opt}
                     </Text>
                   </Text>
@@ -477,10 +479,10 @@ export const PickOptionPrompt: React.FC<PickOptionPromptProps> = ({
             return (
               <Text key={`${currentQuestion.id}-${idx}`} wrap="wrap">
                 <Text color={active ? accent : muted} bold={active}>
-                  {active ? '❯ ' : '  '}
+                  {active ? `${UI_ICONS.pointer} ` : '  '}
                 </Text>
                 <Text color={checked ? success : muted} bold={checked}>
-                  {checked ? '[✓] ' : '[ ] '}
+                  {checked ? `[${STATUS_ICONS.success}] ` : '[ ] '}
                 </Text>
                 <Text color={active ? accent : undefined} bold={active}>
                   {idx + 1}. {opt}
@@ -517,7 +519,7 @@ export const PickOptionPrompt: React.FC<PickOptionPromptProps> = ({
 
       {validationMsg ? (
         <Box marginTop={1}>
-          <Text color={warning}>⚠ {validationMsg}</Text>
+          <Text color={warning}>{STATUS_ICONS.warning} {validationMsg}</Text>
         </Box>
       ) : null}
 

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
+import { STATUS_ICONS, UI_ICONS } from '../render/icons.js';
 import {
   getSkillActions,
   normalizeSkillGroupScope,
@@ -298,7 +299,7 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
                     }
                     bold={isSelected}
                   >
-                    {isSelected ? '❯ ' : '  '}
+                    {isSelected ? `${UI_ICONS.pointer} ` : '  '}
                   </Text>
                   <Text
                     color={
@@ -307,7 +308,7 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
                         : resolveColor(theme, 'muted')
                     }
                   >
-                    {skill.status ? '● ' : '○ '}
+                    {skill.status ? `${STATUS_ICONS.active} ` : `${STATUS_ICONS.inactive} `}
                   </Text>
                   <Text bold={isSelected} dimColor={!skill.status}>
                     {skill.name}

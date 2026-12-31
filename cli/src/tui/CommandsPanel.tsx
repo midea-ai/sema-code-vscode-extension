@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
+import { UI_ICONS } from '../render/icons.js';
 import {
   getCommandActions,
   normalizeCommandGroupScope,
@@ -367,7 +368,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({
                     }
                     bold={isSelected}
                   >
-                    {isSelected ? '❯ ' : '  '}
+                    {isSelected ? `${UI_ICONS.pointer} ` : '  '}
                   </Text>
                   <Text bold={isSelected}>/{cmd.name}</Text>
                   <Text color={resolveColor(theme, 'muted')}>
@@ -441,7 +442,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({
                   }
                   bold={active}
                 >
-                  {active ? '❯ ' : '  '}
+                  {active ? `${UI_ICONS.pointer} ` : '  '}
                   {renderFieldLabel(keyName)}:{' '}
                 </Text>
                 <Text bold={active}>

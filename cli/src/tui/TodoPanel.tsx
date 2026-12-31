@@ -1,9 +1,10 @@
 import React from 'react';
 import { Box, Text } from 'ink';
 import type { TodoItem } from '../session/types.js';
+import { FEED_ICONS, STATUS_ICONS } from '../render/icons.js';
 import { truncateEnd } from '../render/terminalText.js';
 import { resolveColor, type ThemePalette } from '../render/theme.js';
-import { ExpandHint } from './ExpandHint.js';
+import { ExpandHint, type ExpandLevel } from './ExpandHint.js';
 
 interface TodoPanelProps {
   readonly todos: readonly TodoItem[];
@@ -11,6 +12,8 @@ interface TodoPanelProps {
   readonly theme: ThemePalette;
   readonly lang: 'zh' | 'en';
   readonly expanded: boolean;
+  readonly expandLevel?: ExpandLevel;
+  readonly hasToolGroups?: boolean;
 }
 
 const COMPACT_MAX_ITEMS = 4;
@@ -21,25 +24,32 @@ export const TodoPanel: React.FC<TodoPanelProps> = ({
   theme,
   lang,
   expanded,
+  expandLevel,
+  hasToolGroups = false,
 }) => {
   if (todos.length === 0) return null;
+
+  const resolvedLevel: ExpandLevel =
+    expandLevel ?? (expanded ? 'full' : 'collapsed');
+  const isFullExpanded = resolvedLevel === 'full';
 
   const completedCount = todos.filter((t) => t.status === 'completed').length;
   const inProgress = todos.filter((t) => t.status === 'in_progress');
   const accent = resolveColor(theme, 'accent');
   const success = resolveColor(theme, 'success');
   const muted = resolveColor(theme, 'muted');
+  const subtle = resolveColor(theme, 'subtle');
 
-  const showFullList = expanded || todos.length <= COMPACT_MAX_ITEMS;
+  const showFullList = isFullExpanded || todos.length <= COMPACT_MAX_ITEMS;
   const maxLineWidth = Math.max(24, terminalWidth - 8);
 
   const renderItem = (item: TodoItem) => {
     const icon =
       item.status === 'completed'
-        ? '✓'
+        ? STATUS_ICONS.success
         : item.status === 'in_progress'
-          ? '▸'
-          : '○';
+          ? STATUS_ICONS.inProgress
+          : STATUS_ICONS.inactive;
     const iconColor =
       item.status === 'completed'
         ? success
@@ -58,8 +68,7 @@ export const TodoPanel: React.FC<TodoPanelProps> = ({
           {icon}{' '}
         </Text>
         <Text
-          color={item.status === 'completed' ? muted : undefined}
-          dimColor={item.status === 'completed'}
+          color={item.status === 'completed' ? subtle : undefined}
           bold={item.status === 'in_progress'}
         >
           {text}
@@ -69,10 +78,10 @@ export const TodoPanel: React.FC<TodoPanelProps> = ({
   };
 
   return (
-    <Box flexDirection="column" marginTop={0} marginBottom={0} paddingX={1}>
+    <Box flexDirection="column" marginTop={0} marginBottom={0} paddingRight={1}>
       <Text wrap="truncate-end">
         <Text color={accent} bold>
-          ☑ {lang === 'en' ? 'Todos' : '待办进度'} ({completedCount}/{todos.length})
+          {FEED_ICONS.todo} {lang === 'en' ? 'Todos' : '待办进度'} ({completedCount}/{todos.length})
         </Text>
         {!showFullList && inProgress.length > 0 ? (
           <Text color={muted}>
@@ -84,7 +93,13 @@ export const TodoPanel: React.FC<TodoPanelProps> = ({
           </Text>
         ) : null}
         {!showFullList ? (
-          <ExpandHint expanded={false} mode="expand-only" theme={theme} prefix=" " />
+          <ExpandHint
+            level={resolvedLevel}
+            hasToolGroups={hasToolGroups}
+            mode="expand-only"
+            theme={theme}
+            prefix=" "
+          />
         ) : null}
       </Text>
       {showFullList && todos.map(renderItem)}

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { Box, Text, useInput } from 'ink';
+import { UI_ICONS } from '../render/icons.js';
 import {
   getMemoryEntryCount,
   getMemoryGroup,
@@ -337,7 +338,7 @@ export const RulesMemoryPanel: React.FC<RulesMemoryPanelProps> = ({
                     }
                     bold={isSelected}
                   >
-                    {isSelected ? '❯ ' : '  '}
+                    {isSelected ? `${UI_ICONS.pointer} ` : '  '}
                   </Text>
                   <Text bold={isSelected}>{row.title}</Text>
                   <Text color={resolveColor(theme, 'muted')}>

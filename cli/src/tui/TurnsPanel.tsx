@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 import { t, type CliLang } from '../i18n/index.js';
+import { UI_ICONS } from '../render/icons.js';
 import { truncateEnd } from '../render/terminalText.js';
 import { resolveColor, type ThemePalette } from '../render/theme.js';
 import { extractTurnItems, type TurnItem } from '../session/turns.js';
@@ -283,7 +284,7 @@ export const TurnsPanel: React.FC<TurnsPanelProps> = ({
                 color={isSelected ? accent : undefined}
                 bold={isSelected}
               >
-                {isSelected ? '❯ ' : '  '}
+                {isSelected ? `${UI_ICONS.pointer} ` : '  '}
                 {opt.label}
               </Text>
             );
@@ -334,7 +335,7 @@ export const TurnsPanel: React.FC<TurnsPanelProps> = ({
               <Box key={`${turn.index}-${turn.blockIndex}`} flexDirection="column">
                 <Text wrap="truncate-end">
                   <Text color={isSelected ? accent : muted} bold={isSelected}>
-                    {isSelected ? '❯ ' : '  '}#{turn.index}{' '}
+                    {isSelected ? `${UI_ICONS.pointer} ` : '  '}#{turn.index}{' '}
                   </Text>
                   <Text color={isSelected ? accent : undefined} bold={isSelected}>
                     {truncateEnd(turn.title, Math.max(18, contentWidth - 22))}

@@ -9,6 +9,7 @@ import {
   writeClipboard,
 } from '../platform/clipboard.js';
 import { openExternal } from '../platform/openExternal.js';
+import { STATUS_ICONS } from '../render/icons.js';
 import { collectGeneratedImages } from '../render/imageArtifacts.js';
 import { parseThemeId, THEME_IDS } from '../render/theme.js';
 import { createCommandRegistry, type CommandRegistry } from './registry.js';
@@ -133,7 +134,12 @@ export function createBuiltinCommandRegistry(
 
       try {
         await ctx.session.switchModel(args);
-        ctx.print(t(ctx.lang, 'cmd.model.switched', { model: args }), 'info');
+        const msg = t(ctx.lang, 'cmd.model.switched', { model: args });
+        if (ctx.notify) {
+          ctx.notify(msg, 'success');
+        } else {
+          ctx.print(msg, 'muted');
+        }
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
         ctx.print(t(ctx.lang, 'cmd.model.switchFailed', { error: msg }), 'error');
@@ -193,12 +199,14 @@ export function createBuiltinCommandRegistry(
         return;
       }
       ctx.setTheme(next);
-      ctx.print(
-        t(ctx.lang, 'cmd.theme.switched', {
-          theme: t(ctx.lang, `theme.${next}`),
-        }),
-        'info',
-      );
+      const msg = t(ctx.lang, 'cmd.theme.switched', {
+        theme: t(ctx.lang, `theme.${next}`),
+      });
+      if (ctx.notify) {
+        ctx.notify(msg, 'success');
+      } else {
+        ctx.print(msg, 'muted');
+      }
     },
   });
 
@@ -218,7 +226,12 @@ export function createBuiltinCommandRegistry(
         return;
       }
       ctx.session.setMode(next);
-      ctx.print(t(ctx.lang, 'cmd.mode.switched', { mode: next }), 'info');
+      const msg = t(ctx.lang, 'cmd.mode.switched', { mode: next });
+      if (ctx.notify) {
+        ctx.notify(msg, 'success');
+      } else {
+        ctx.print(msg, 'muted');
+      }
     },
   });
 
@@ -245,7 +258,12 @@ export function createBuiltinCommandRegistry(
         return;
       }
       ctx.session.setPermissionLevel(next);
-      ctx.print(t(ctx.lang, 'cmd.permission.switched', { level: next }), 'info');
+      const msg = t(ctx.lang, 'cmd.permission.switched', { level: next });
+      if (ctx.notify) {
+        ctx.notify(msg, 'success');
+      } else {
+        ctx.print(msg, 'muted');
+      }
     },
   });
 
@@ -697,9 +715,9 @@ export function createBuiltinCommandRegistry(
         return;
       }
       emitNotice(
-        t(ctx.lang, 'cmd.copy.copiedReply', {
+        `${STATUS_ICONS.success} ${t(ctx.lang, 'cmd.copy.copiedReply', {
           chars: reply.length,
-        }),
+        })}`,
         'success',
       );
     },

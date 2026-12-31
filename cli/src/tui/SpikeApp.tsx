@@ -1,5 +1,6 @@
 import React from 'react';
 import { Box, Static, Text } from 'ink';
+import { STATUS_ICONS } from '../render/icons.js';
 import { createThemePalette, resolveColor } from '../render/theme.js';
 
 export interface SpikeSummary {
@@ -30,7 +31,7 @@ export const SpikeApp: React.FC<{ readonly summary: SpikeSummary }> = ({ summary
       <Static items={staticItems}>
         {(item) => (
           <Box key={item.id}>
-            <Text color={resolveColor(theme, 'success')}>✓ </Text>
+            <Text color={resolveColor(theme, 'success')}>{STATUS_ICONS.success} </Text>
             <Text>{item.text}</Text>
           </Box>
         )}

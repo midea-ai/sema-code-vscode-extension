@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 import { t, type CliLang } from '../i18n/index.js';
+import { UI_ICONS } from '../render/icons.js';
 import { truncateEnd } from '../render/terminalText.js';
 import { resolveColor, type ThemePalette } from '../render/theme.js';
 import type {
@@ -540,7 +541,7 @@ export const TasksPanel: React.FC<TasksPanelProps> = ({
               <Box key={entry.taskId} flexDirection="column">
                 <Text wrap="truncate-end">
                   <Text color={isSelected ? accent : muted} bold={isSelected}>
-                    {isSelected ? '❯ ' : '  '}
+                    {isSelected ? `${UI_ICONS.pointer} ` : '  '}
                   </Text>
                   <Text color={statusColor(entry.status)} bold={isSelected}>
                     [{entry.status}]

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
+import { UI_ICONS } from '../render/icons.js';
 import {
   filterDesignSkills,
   filterDesignSystems,
@@ -302,7 +303,7 @@ export const DesignPanel: React.FC<DesignPanelProps> = ({
                       }
                       bold={isSelected}
                     >
-                      {isSelected ? '❯ ' : '  '}
+                      {isSelected ? `${UI_ICONS.pointer} ` : '  '}
                       {label}
                     </Text>
                     <Text color={resolveColor(theme, 'muted')}>
@@ -349,7 +350,7 @@ export const DesignPanel: React.FC<DesignPanelProps> = ({
                       }
                       bold={isSelected}
                     >
-                      {isSelected ? '❯ ' : '  '}
+                      {isSelected ? `${UI_ICONS.pointer} ` : '  '}
                       {label}
                     </Text>
                     <Text color={resolveColor(theme, 'muted')}>

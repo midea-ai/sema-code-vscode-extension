@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 import { t, type CliLang, type I18nKey } from '../i18n/index.js';
+import { FEED_ICONS, STATUS_ICONS, UI_ICONS } from '../render/icons.js';
 import { resolveColor, type ThemeColor, type ThemePalette } from '../render/theme.js';
 import type { GoalState, SessionController } from '../session/types.js';
 
@@ -173,7 +174,7 @@ export const GoalPanel: React.FC<GoalPanelProps> = ({
     >
       <Box justifyContent="space-between">
         <Text color={accent} bold>
-          ◎ {t(lang, 'goal.panel.title')}
+          {FEED_ICONS.goal} {t(lang, 'goal.panel.title')}
         </Text>
         {activeGoal && (
           <Text>
@@ -196,7 +197,7 @@ export const GoalPanel: React.FC<GoalPanelProps> = ({
           <Text color={muted}>{t(lang, 'goal.panel.editLabel')}</Text>
           <Text wrap="wrap">
             <Text color={accent} bold>
-              {'❯ '}
+              {`${UI_ICONS.pointer} `}
             </Text>
             {draft ? (
               <Text>{draft}▌</Text>
@@ -230,7 +231,7 @@ export const GoalPanel: React.FC<GoalPanelProps> = ({
       {statusMessage && (
         <Box marginTop={1}>
           <Text color={resolveColor(theme, 'accent')} wrap="wrap">
-            ℹ {statusMessage}
+            {STATUS_ICONS.info} {statusMessage}
           </Text>
         </Box>
       )}

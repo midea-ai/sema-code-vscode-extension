@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 import type { ReviewRequest } from '../features/review/review.js';
 import { t, type CliLang } from '../i18n/index.js';
+import { UI_ICONS } from '../render/icons.js';
 import {
   getGitRecentCommits,
   getGitReviewInfo,
@@ -280,7 +281,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
                     bold={selected && !opt.disabled}
                     dimColor={opt.disabled}
                   >
-                    {selected ? '❯ ' : '  '}
+                    {selected ? `${UI_ICONS.pointer} ` : '  '}
                     {opt.label}
                   </Text>
                   <Text color={muted} dimColor={opt.disabled}>
@@ -363,11 +364,11 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
             return (
               <Text key={commit.hash} wrap="truncate-end">
                 <Text color={isSelected ? accent : muted} bold={isSelected}>
-                  {isSelected ? '❯ ' : '  '}
+                  {isSelected ? `${UI_ICONS.pointer} ` : '  '}
                 </Text>
                 {isAnchor ? (
                   <Text color={infoColor} bold>
-                    [★]{' '}
+                    [{UI_ICONS.star}]{' '}
                   </Text>
                 ) : null}
                 <Text color={isSelected ? accent : infoColor} bold={isSelected}>

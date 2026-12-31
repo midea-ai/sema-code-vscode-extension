@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
+import { STATUS_ICONS, UI_ICONS } from '../render/icons.js';
 import {
   getMcpActions,
   getMcpToolCounts,
@@ -69,25 +70,25 @@ function statusBadge(
   switch (status) {
     case 'connected':
       return {
-        glyph: '●',
+        glyph: STATUS_ICONS.active,
         label: t(lang, 'mcp.status.connected'),
         color: resolveColor(theme, 'success'),
       };
     case 'connecting':
       return {
-        glyph: '◐',
+        glyph: STATUS_ICONS.connecting,
         label: t(lang, 'mcp.status.connecting'),
         color: resolveColor(theme, 'warning'),
       };
     case 'error':
       return {
-        glyph: '✖',
+        glyph: STATUS_ICONS.errorAlt,
         label: t(lang, 'mcp.status.error'),
         color: resolveColor(theme, 'error'),
       };
     default:
       return {
-        glyph: '○',
+        glyph: STATUS_ICONS.inactive,
         label: t(lang, 'mcp.status.disconnected'),
         color: resolveColor(theme, 'muted'),
       };
@@ -514,10 +515,10 @@ export const McpPanel: React.FC<McpPanelProps> = ({
                     }
                     bold={isSelected}
                   >
-                    {isSelected ? '❯ ' : '  '}
+                    {isSelected ? `${UI_ICONS.pointer} ` : '  '}
                   </Text>
                   <Text color={srv.status ? badge.color : resolveColor(theme, 'muted')}>
-                    {srv.status ? badge.glyph : '○'}{' '}
+                    {srv.status ? badge.glyph : STATUS_ICONS.inactive}{' '}
                   </Text>
                   <Text bold={isSelected} dimColor={!srv.status}>
                     {srv.config.name}
@@ -632,7 +633,7 @@ export const McpPanel: React.FC<McpPanelProps> = ({
                   }
                   bold={active}
                 >
-                  {active ? '❯ ' : '  '}
+                  {active ? `${UI_ICONS.pointer} ` : '  '}
                   {renderFieldLabel(keyName)}:{' '}
                 </Text>
                 <Text bold={active}>

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
+import { STATUS_ICONS } from '../render/icons.js';
 import {
   flattenHookEntries,
   getHookEntryActions,
@@ -630,8 +631,8 @@ export const HooksPanel: React.FC<HooksPanelProps> = ({
               entry.status !== 'ok'
                 ? '!'
                 : entry.enabled
-                  ? '●'
-                  : '○';
+                  ? STATUS_ICONS.active
+                  : STATUS_ICONS.inactive;
             const dotColor =
               entry.status !== 'ok'
                 ? 'warning'

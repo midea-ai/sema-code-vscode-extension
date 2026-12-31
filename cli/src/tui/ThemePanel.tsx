@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 import { t, type CliLang } from '../i18n/index.js';
+import { FEED_ICONS, STATUS_ICONS, UI_ICONS } from '../render/icons.js';
 import {
   createThemePalette,
   resolveColor,
@@ -63,7 +64,9 @@ export const ThemePanel: React.FC<ThemePanelProps> = ({
   const secondary = c('secondary');
   const warning = c('warning');
   const diffAddBg = c('diffAddBg');
+  const diffAddHighlightBg = c('diffAddHighlightBg');
   const diffRemoveBg = c('diffRemoveBg');
+  const diffRemoveHighlightBg = c('diffRemoveHighlightBg');
   const focusedAccentHex = THEME_DEFINITIONS[focusedId].colors.accent ?? '';
 
   return (
@@ -100,7 +103,7 @@ export const ThemePanel: React.FC<ThemePanelProps> = ({
                 bold={selected}
                 wrap="truncate-end"
               >
-                {selected ? '❯ ' : '  '}
+                {selected ? `${UI_ICONS.pointer} ` : '  '}
                 {t(lang, `theme.${id}`)}
                 {isCurrent ? ` ${t(lang, 'theme.panel.currentTag')}` : ''}
               </Text>
@@ -117,84 +120,89 @@ export const ThemePanel: React.FC<ThemePanelProps> = ({
         paddingX={1}
         marginTop={1}
       >
-        {/* Code diff with line numbers & surrounding context lines */}
+        {/* Code diff with line numbers, syntax highlight & word-level diff */}
         <Text wrap="truncate-end">
-          <Text color={muted}>{' 3  '}</Text>
+          <Text color={muted} dimColor>{' 3   '}</Text>
           <Text color={c('keyword')}>{'import '}</Text>
           <Text color={c('string')}>{'"./theme.js"'}</Text>
         </Text>
         <Text wrap="truncate-end">
-          <Text color={muted}>{' 4  '}</Text>
-          <Text color={accent}>{'@@ -5,3 +5,4 @@'}</Text>
+          <Text>{'     '}</Text>
+          <Text color={muted} dimColor>{'┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄'}</Text>
         </Text>
         <Text wrap="truncate-end">
-          <Text color={muted}>{' 5 '}</Text>
           <Text backgroundColor={diffRemoveBg}>
-            <Text color={c('diffRemove')}>{' - '}</Text>
+            <Text dimColor>{' 5 '}</Text>
+            <Text color={c('diffRemove')}>{'- '}</Text>
             <Text color={c('keyword')}>{'const '}</Text>
             <Text>{'accent = '}</Text>
-            <Text color={c('string')}>{"'cyan'"}</Text>
-            <Text>{';   '}</Text>
+            <Text color={c('string')} backgroundColor={diffRemoveHighlightBg}>
+              {"'cyan'"}
+            </Text>
+            <Text>{';     '}</Text>
           </Text>
         </Text>
         <Text wrap="truncate-end">
-          <Text color={muted}>{' 5 '}</Text>
           <Text backgroundColor={diffAddBg}>
-            <Text color={c('diffAdd')}>{' + '}</Text>
+            <Text dimColor>{' 5 '}</Text>
+            <Text color={c('diffAdd')}>{'+ '}</Text>
             <Text color={c('keyword')}>{'const '}</Text>
             <Text>{'accent = '}</Text>
-            <Text color={c('string')}>{`'${focusedAccentHex}'`}</Text>
-            <Text>{';'}</Text>
+            <Text color={c('string')} backgroundColor={diffAddHighlightBg}>
+              {`'${focusedAccentHex}'`}
+            </Text>
+            <Text>{';  '}</Text>
           </Text>
         </Text>
         <Text wrap="truncate-end">
-          <Text color={muted}>{' 6 '}</Text>
           <Text backgroundColor={diffAddBg}>
-            <Text color={c('diffAdd')}>{' + '}</Text>
+            <Text dimColor>{' 6 '}</Text>
+            <Text color={c('diffAdd')}>{'+ '}</Text>
             <Text color={c('keyword')}>{'const '}</Text>
             <Text>{'steps = '}</Text>
             <Text color={c('number')}>{'5'}</Text>
-            <Text>{';          '}</Text>
+            <Text>{';            '}</Text>
           </Text>
         </Text>
         <Text wrap="truncate-end">
-          <Text color={muted}>{' 7  '}</Text>
-          <Text color={secondary}>{'export { accent, steps };'}</Text>
+          <Text color={muted} dimColor>{' 7   '}</Text>
+          <Text color={c('keyword')}>{'export '}</Text>
+          <Text>{'{ accent, steps };'}</Text>
         </Text>
 
         {/* Semantic UI rows: one accent/semantic color per line surrounded by normal text */}
         <Box flexDirection="column" marginTop={1}>
           <Text wrap="truncate-end">
             <Text color={accent} bold>
-              {'❯ '}
+              {`${UI_ICONS.pointer} `}
             </Text>
             <Text bold>{t(lang, 'theme.preview.userInput')}</Text>
           </Text>
 
           <Text color={muted} dimColor wrap="truncate-end">
-            {t(lang, 'theme.preview.thinkingTitle')}
+            {UI_ICONS.expanded} {t(lang, 'theme.preview.thinkingTitle')}
           </Text>
           <Text color={secondary} wrap="truncate-end">
             {`  ${t(lang, 'theme.preview.thinkingBody')}`}
           </Text>
 
           <Text wrap="truncate-end">
-            <Text color={c('success')}>{'● tool: '}</Text>
+            <Text color={c('success')}>{`${STATUS_ICONS.active} tool: `}</Text>
             <Text>{'Edit src/render/theme.ts'}</Text>
           </Text>
 
           <Text wrap="truncate-end">
-            <Text color={accent}>{'◎ task: '}</Text>
+            <Text color={accent}>{`${FEED_ICONS.goal} task: `}</Text>
             <Text>{t(lang, 'theme.preview.taskBody')}</Text>
           </Text>
 
           <Text wrap="truncate-end">
-            <Text color={c('error')}>{'✗ error: '}</Text>
+            <Text color={c('error')}>{`${STATUS_ICONS.error} error: `}</Text>
             <Text>{t(lang, 'theme.preview.error')}</Text>
           </Text>
 
           <Text wrap="truncate-end">
-            <Text color={warning}>{'⚠ warning: '}</Text>
+            <Text color={warning}>{`${STATUS_ICONS.warning} warning: `}</Text>
             <Text>{t(lang, 'theme.preview.warning')}</Text>
           </Text>
 

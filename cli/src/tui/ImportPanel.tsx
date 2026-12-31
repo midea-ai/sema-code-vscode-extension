@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { homedir } from 'node:os';
 import { sep } from 'node:path';
 import { Box, Text, useInput } from 'ink';
+import { UI_ICONS } from '../render/icons.js';
 import {
   detectSources,
   executeImport,
@@ -398,7 +399,7 @@ export const ImportPanel: React.FC<ImportPanelProps> = ({
                     }
                     bold={isSelected}
                   >
-                    {isSelected ? '❯ ' : '  '}
+                    {isSelected ? `${UI_ICONS.pointer} ` : '  '}
                     {SOURCE_LABELS[src]}
                   </Text>
                 </Text>
@@ -444,7 +445,7 @@ export const ImportPanel: React.FC<ImportPanelProps> = ({
                       bold={isSelected}
                       dimColor={item.exists}
                     >
-                      {isSelected ? '❯ ' : '  '}
+                      {isSelected ? `${UI_ICONS.pointer} ` : '  '}
                       {mark} [{catLabel}] {item.name}
                     </Text>
                     {item.exists && (

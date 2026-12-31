@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
+import { UI_ICONS } from '../render/icons.js';
 import {
   getAgentActions,
   normalizeAgentGroupScope,
@@ -365,7 +366,7 @@ export const AgentsPanel: React.FC<AgentsPanelProps> = ({
                     }
                     bold={isSelected}
                   >
-                    {isSelected ? '❯ ' : '  '}
+                    {isSelected ? `${UI_ICONS.pointer} ` : '  '}
                   </Text>
                   <Text bold={isSelected}>{agent.name}</Text>
                   <Text color={resolveColor(theme, 'muted')}>
@@ -446,7 +447,7 @@ export const AgentsPanel: React.FC<AgentsPanelProps> = ({
                   }
                   bold={active}
                 >
-                  {active ? '❯ ' : '  '}
+                  {active ? `${UI_ICONS.pointer} ` : '  '}
                   {renderFieldLabel(keyName)}:{' '}
                 </Text>
                 <Text bold={active}>

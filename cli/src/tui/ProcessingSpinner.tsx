@@ -1,12 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, Text } from 'ink';
+import { SPINNER_FRAMES } from '../render/icons.js';
 import { resolveColor, type ThemePalette } from '../render/theme.js';
 
-const CHARACTERS = ['·', '✢', '✳', '∗', '✻', '✽'] as const;
-const FRAMES: readonly string[] = [
-  ...CHARACTERS,
-  ...[...CHARACTERS].reverse(),
-];
+const FRAMES = SPINNER_FRAMES.processing;
 
 export interface ProcessingSpinnerProps {
   readonly inProgress?: string;
@@ -67,12 +64,12 @@ export const ProcessingSpinner: React.FC<ProcessingSpinnerProps> = React.memo(
 
     const accentColor = resolveColor(theme, 'accent');
     const primaryColor = resolveColor(theme, 'primary');
-    const mutedColor = resolveColor(theme, 'muted');
+    const subtleColor = resolveColor(theme, 'subtle');
     const displayMessage = formatSpinnerMessage(inProgress);
     const trimmedNext = nextProgress.trim();
 
     return (
-      <Box flexDirection="column" marginBottom={1}>
+      <Box flexDirection="column" marginBottom={1} paddingRight={2}>
         <Box flexDirection="row">
           <Box width={2} flexShrink={0}>
             <Text color={accentColor}>{FRAMES[frame]}</Text>
@@ -80,7 +77,7 @@ export const ProcessingSpinner: React.FC<ProcessingSpinnerProps> = React.memo(
           <Box flexGrow={1} flexShrink={1}>
             <Text wrap="truncate-end">
               <Text color={primaryColor}>{displayMessage}</Text>
-              <Text color={mutedColor} dimColor>
+              <Text color={subtleColor}>
                 {` (${formatSpinnerTime(elapsedTime)} · esc to interrupt)`}
               </Text>
             </Text>
@@ -90,7 +87,7 @@ export const ProcessingSpinner: React.FC<ProcessingSpinnerProps> = React.memo(
           <Box flexDirection="row">
             <Box width={2} flexShrink={0} />
             <Box flexGrow={1} flexShrink={1}>
-              <Text color={mutedColor} dimColor wrap="truncate-end">
+              <Text color={subtleColor} wrap="truncate-end">
                 {`next: ${trimmedNext}`}
               </Text>
             </Box>

@@ -132,6 +132,49 @@ export function resolveLocalFileUrl(
   return pathToFileURL(absPath).href;
 }
 
+const ALLOWED_EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
+
+/**
+ * Validates and normalizes an external URL (`http://`, `https://`, `mailto:`)
+ * for use in OSC 8 terminal hyperlinks. Returns `null` for relative paths,
+ * `file://` URLs (handled by `resolveLocalFileUrl`), unsupported schemes, or
+ * inputs containing control characters.
+ */
+export function resolveExternalUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > 2048 || /[\r\n\0\x1b\x07]/.test(trimmed)) {
+    return null;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (!ALLOWED_EXTERNAL_PROTOCOLS.has(parsed.protocol)) {
+    return null;
+  }
+
+  if (
+    (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+    !parsed.hostname
+  ) {
+    return null;
+  }
+
+  if (parsed.protocol === 'mailto:' && !parsed.pathname) {
+    return null;
+  }
+
+  const href = parsed.href;
+  if (/[\r\n\0\x1b\x07]/.test(href)) {
+    return null;
+  }
+  return href;
+}
+
 export function formatUnderlineColorAnsi(hexColor?: string): string | null {
   if (!hexColor) return null;
   const match = hexColor.trim().match(/^#?([0-9a-fA-F]{6})$/);
@@ -146,7 +189,7 @@ export function formatUnderlineColorAnsi(hexColor?: string): string | null {
 /**
  * Wraps display text in a pure OSC 8 hyperlink sequence without SGR 4/4:5
  * underline codes, optionally setting an independent underline color via
- * SGR 58 (e.g. theme `muted`). Terminals like iTerm2 natively render OSC 8
+ * SGR 58 (e.g. theme `subtle`). Terminals like iTerm2 natively render OSC 8
  * hyperlinks with a dashed underline, preview `file:///...` in the bottom-left
  * on Cmd+Hover, and open the file/folder on Cmd+Click; omitting SGR 4/4:5
  * avoids terminals degrading extended underline codes into a solid underline.

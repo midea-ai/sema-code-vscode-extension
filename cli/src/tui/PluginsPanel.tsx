@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
+import { STATUS_ICONS } from '../render/icons.js';
 import {
   buildMarketplacePluginRows,
   formatMarketplaceSource,
@@ -571,7 +572,7 @@ export const PluginsPanel: React.FC<PluginsPanelProps> = ({
             )}
             bold={tab === 'installed'}
           >
-            {tab === 'installed' ? '[● ' : '[  '}
+            {tab === 'installed' ? `[${STATUS_ICONS.active} ` : '[  '}
             {t(lang, 'plugins.tab.installed', {
               count: installedPlugins.length,
             })}
@@ -582,7 +583,7 @@ export const PluginsPanel: React.FC<PluginsPanelProps> = ({
             color={resolveColor(theme, tab === 'market' ? 'accent' : 'muted')}
             bold={tab === 'market'}
           >
-            {tab === 'market' ? '[● ' : '[  '}
+            {tab === 'market' ? `[${STATUS_ICONS.active} ` : '[  '}
             {t(lang, 'plugins.tab.market', { count: marketRows.length })}
             {']'}
           </Text>
@@ -770,7 +771,7 @@ export const PluginsPanel: React.FC<PluginsPanelProps> = ({
                         plugin.status ? 'success' : 'muted',
                       )}
                     >
-                      {plugin.status ? '● ' : '○ '}
+                      {plugin.status ? `${STATUS_ICONS.active} ` : `${STATUS_ICONS.inactive} `}
                     </Text>
                     <Text
                       color={resolveColor(

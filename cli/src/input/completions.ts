@@ -58,7 +58,7 @@ export const BUILTIN_CORE_SLASH_SUGGESTIONS: readonly SlashSuggestion[] = [
   },
   {
     name: 'quickchat',
-    description: '发起不干扰主会话上下文的旁路问答',
+    description: '快速提问，不干扰主会话上下文',
     source: 'core',
     usage: '/quickchat <问题>',
     expectsArgs: true,

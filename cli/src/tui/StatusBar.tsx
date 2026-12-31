@@ -50,6 +50,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   notice = null,
 }) => {
   const muted = resolveColor(theme, 'muted');
+  const subtle = resolveColor(theme, 'subtle');
 
   const permTone: ThemeColor =
     snapshot.permissionLevel === 'Bypass'
@@ -136,10 +137,10 @@ export const StatusBar: React.FC<StatusBarProps> = ({
       </Box>
       {shortcutsOpen ? (
         <Box flexDirection="column" paddingLeft={2} paddingRight={1}>
-          <Text color={muted} dimColor wrap="truncate-end">
+          <Text color={subtle} wrap="truncate-end">
             {t(lang, 'status.shortcuts.line1')}
           </Text>
-          <Text color={muted} dimColor wrap="truncate-end">
+          <Text color={subtle} wrap="truncate-end">
             {t(lang, 'status.shortcuts.line2')}
           </Text>
         </Box>

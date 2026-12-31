@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
+import { UI_ICONS } from '../render/icons.js';
 import {
   buildLanguageChangePatch,
   VALID_AGENT_MODES,
@@ -331,7 +332,7 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
               ) : null}
               <Box justifyContent="space-between">
                 <Text color={selected ? accent : secondary} bold={selected}>
-                  {selected ? '❯ ' : '  '}
+                  {selected ? `${UI_ICONS.pointer} ` : '  '}
                   {t(lang, entry.labelKey)}
                 </Text>
                 <Text

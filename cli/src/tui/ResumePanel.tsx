@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { Box, Text, useInput } from 'ink';
 import type { TranscriptIndexEntry } from '../history/types.js';
 import { t } from '../i18n/index.js';
+import { STATUS_ICONS, UI_ICONS } from '../render/icons.js';
 import {
   formatDisplayPath,
   truncateEnd,
@@ -330,7 +331,7 @@ export const ResumePanel: React.FC<ResumePanelProps> = ({
               return (
                 <Text key={entry.sessionId} wrap="truncate-end">
                   <Text color={isSelected ? accent : muted} bold={isSelected}>
-                    {isSelected ? '❯ ' : '  '}
+                    {isSelected ? `${UI_ICONS.pointer} ` : '  '}
                   </Text>
                   <Text color={isSelected ? accent : undefined} bold={isSelected}>
                     {titleText}
@@ -342,7 +343,9 @@ export const ResumePanel: React.FC<ResumePanelProps> = ({
                   )}
                   {wasInterrupted && (
                     <Text color={warning}>
-                      {lang === 'en' ? ' ⚠ interrupted' : ' ⚠ 异常中断'}
+                      {lang === 'en'
+                        ? ` ${STATUS_ICONS.warning} interrupted`
+                        : ` ${STATUS_ICONS.warning} 异常中断`}
                     </Text>
                   )}
                   <Text color={muted} dimColor>

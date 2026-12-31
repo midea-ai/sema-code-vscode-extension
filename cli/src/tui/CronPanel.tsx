@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
+import { STATUS_ICONS } from '../render/icons.js';
 import {
   formatCronTimestamp,
   sortCronTasks,
@@ -358,7 +359,7 @@ export const CronPanel: React.FC<CronPanelProps> = ({
                       task.status ? 'success' : 'muted',
                     )}
                   >
-                    {task.status ? '● ' : '○ '}
+                    {task.status ? `${STATUS_ICONS.active} ` : `${STATUS_ICONS.inactive} `}
                   </Text>
                   <Text
                     color={resolveColor(

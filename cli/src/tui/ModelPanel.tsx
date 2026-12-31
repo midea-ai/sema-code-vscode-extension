@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
+import { UI_ICONS } from '../render/icons.js';
 import {
   CONTEXT_LENGTH_OPTIONS,
   DEFAULT_CONTEXT_LENGTH,
@@ -807,7 +808,7 @@ export const ModelPanel: React.FC<ModelPanelProps> = ({
                       bold={selected}
                       wrap="truncate-end"
                     >
-                      {selected ? '❯ ' : '  '}
+                      {selected ? `${UI_ICONS.pointer} ` : '  '}
                       {truncateEnd(name, Math.max(20, contentWidth - 26))}
                     </Text>
                     <Text color={selected ? accent : muted}>
@@ -839,7 +840,7 @@ export const ModelPanel: React.FC<ModelPanelProps> = ({
               return (
                 <Box key={preset.id} justifyContent="space-between">
                   <Text color={selected ? accent : secondary} bold={selected}>
-                    {selected ? '❯ ' : '  '}
+                    {selected ? `${UI_ICONS.pointer} ` : '  '}
                     {label}
                   </Text>
                   <Text color={muted} wrap="truncate-end">
@@ -876,7 +877,7 @@ export const ModelPanel: React.FC<ModelPanelProps> = ({
             return (
               <Box key={fieldKey}>
                 <Text color={selected ? accent : muted} bold={selected}>
-                  {selected ? '❯ ' : '  '}
+                  {selected ? `${UI_ICONS.pointer} ` : '  '}
                   {label.padEnd(16)}
                 </Text>
                 {isEditing ? (
@@ -936,7 +937,7 @@ export const ModelPanel: React.FC<ModelPanelProps> = ({
                       bold={selected}
                       wrap="truncate-end"
                     >
-                      {selected ? '❯ ' : '  '}
+                      {selected ? `${UI_ICONS.pointer} ` : '  '}
                       {truncateEnd(item.id, contentWidth - 4)}
                     </Text>
                   );

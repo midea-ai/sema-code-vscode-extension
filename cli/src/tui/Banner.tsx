@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { homedir } from 'node:os';
 import { Box, Text } from 'ink';
 import { t, type CliLang } from '../i18n/index.js';
+import { STATUS_ICONS } from '../render/icons.js';
 import { resolveColor, type ThemePalette } from '../render/theme.js';
 
 /**
@@ -202,7 +203,7 @@ export const Banner: React.FC<BannerProps> = ({
       <Text color={mutedColor}>{displayPath}</Text>
       {needsModelSetup && (
         <Text color={warningColor}>
-          ⚠ {noModelWarning || t(lang, 'app.noModelBanner')}
+          {STATUS_ICONS.warning} {noModelWarning || t(lang, 'app.noModelBanner')}
         </Text>
       )}
     </Box>

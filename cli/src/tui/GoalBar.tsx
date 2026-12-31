@@ -1,6 +1,7 @@
 import React from 'react';
 import { Box, Text } from 'ink';
 import { t, type CliLang, type I18nKey } from '../i18n/index.js';
+import { FEED_ICONS } from '../render/icons.js';
 import { truncateEnd } from '../render/terminalText.js';
 import { resolveColor, type ThemeColor, type ThemePalette } from '../render/theme.js';
 import type { GoalState } from '../session/types.js';
@@ -42,14 +43,14 @@ export const GoalBar: React.FC<GoalBarProps> = ({
   );
 
   return (
-    <Box paddingX={1} marginTop={0} marginBottom={0}>
+    <Box paddingRight={1} marginTop={0} marginBottom={0}>
       <Text wrap="truncate-end">
         <Text color={resolveColor(theme, statusTone)} bold>
-          ◎ {statusLabel}
+          {FEED_ICONS.goal} {statusLabel}
         </Text>
         <Text color={resolveColor(theme, 'muted')}> ({roundLabel}) </Text>
         <Text>{summaryText}</Text>
-        <Text color={resolveColor(theme, 'muted')} dimColor>
+        <Text color={resolveColor(theme, 'subtle')}>
           {' '}
           {hint}
         </Text>

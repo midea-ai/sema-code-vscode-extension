@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
+import { STATUS_ICONS } from '../render/icons.js';
 import {
   USAGE_RANGES,
   dateKeyOf,
@@ -411,7 +412,7 @@ export const UsagePanel: React.FC<UsagePanelProps> = ({
                   color={resolveColor(theme, active ? 'accent' : 'muted')}
                   bold={active}
                 >
-                  {active ? `[● ${t(lang, labelKey)}] ` : `[${t(lang, labelKey)}] `}
+                  {active ? `[${STATUS_ICONS.active} ${t(lang, labelKey)}] ` : `[${t(lang, labelKey)}] `}
                 </Text>
               );
             })}

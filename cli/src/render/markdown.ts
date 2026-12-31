@@ -1,5 +1,5 @@
 import stringWidth from 'string-width';
-import { resolveLocalFileUrl } from './fileLinks.js';
+import { resolveExternalUrl, resolveLocalFileUrl } from './fileLinks.js';
 import { renderLatexToUnicode } from './latex.js';
 import type { RenderBodyLine, StyledSpan } from './tools/types.js';
 
@@ -67,7 +67,7 @@ function highlightCodeLine(line: string): StyledSpan[] {
     trimmed.startsWith('/*') ||
     trimmed.startsWith('*')
   ) {
-    return [{ text: line, color: 'muted', dim: true }];
+    return [{ text: line, color: 'subtle' }];
   }
 
   const spans: StyledSpan[] = [];
@@ -82,7 +82,7 @@ function highlightCodeLine(line: string): StyledSpan[] {
       spans.push({ text: line.slice(lastIndex, index) });
     }
     if (token.startsWith('//')) {
-      spans.push({ text: token, color: 'muted', dim: true });
+      spans.push({ text: token, color: 'subtle' });
     } else if (
       token.startsWith('"') ||
       token.startsWith("'") ||
@@ -192,7 +192,7 @@ function pushPlainTextWithFileLinks(
       spans.push({
         text: candidate,
         color: 'accent',
-        underlineColor: 'muted',
+        underlineColor: 'subtle',
         href,
       });
       if (trailingPunct) {
@@ -248,7 +248,7 @@ function parseInlineMarkdown(
         );
         spans.push(
           href
-            ? { text: code, color: 'accent', underlineColor: 'muted', href }
+            ? { text: code, color: 'accent', underlineColor: 'subtle', href }
             : { text: code, color: 'accent' },
         );
         i = close + 1;
@@ -295,20 +295,35 @@ function parseInlineMarkdown(
             spans.push({
               text: label,
               color: 'accent',
-              underlineColor: 'muted',
+              underlineColor: 'subtle',
               href,
             });
           } else {
-            spans.push({
-              text: label,
-              color: 'accent',
-              bold: true,
-            });
-            spans.push({
-              text: ` (${rawUrl})`,
-              color: 'muted',
-              dim: true,
-            });
+            const externalHref = resolveExternalUrl(rawUrl);
+            if (externalHref) {
+              spans.push({
+                text: label,
+                color: 'accent',
+                underlineColor: 'subtle',
+                href: externalHref,
+              });
+              if (label.trim() !== rawUrl.trim()) {
+                spans.push({
+                  text: ` (${rawUrl})`,
+                  color: 'subtle',
+                });
+              }
+            } else {
+              spans.push({
+                text: label,
+                color: 'accent',
+                bold: true,
+              });
+              spans.push({
+                text: ` (${rawUrl})`,
+                color: 'subtle',
+              });
+            }
           }
           i = urlClose + 1;
           continue;
@@ -522,7 +537,7 @@ function renderTable(
   const joinCells = (cells: readonly StyledSpan[][]): RenderBodyLine => {
     const spans: StyledSpan[] = [];
     cells.forEach((cellSpans, idx) => {
-      if (idx > 0) spans.push({ text: '│', color: 'muted', dim: true });
+      if (idx > 0) spans.push({ text: '│', color: 'subtle' });
       spans.push(...cellSpans);
     });
     return { spans: trimTrailingSpaces(spans) };
@@ -554,8 +569,7 @@ function renderTable(
         text: widths
           .map((w) => '─'.repeat(w + 2 * TABLE_CELL_PADDING))
           .join('┼'),
-        color: 'muted',
-        dim: true,
+        color: 'subtle',
       },
     ],
   });
@@ -576,39 +590,24 @@ export function renderMarkdown(
   terminalWidth = 80,
   options?: RenderMarkdownOptions,
 ): RenderBodyLine[] {
-  const rawLines = markdown.split(/\r?\n/);
+  const normalized = markdown
+    .replace(/^(?:[ \t]*\r?\n)+/, '')
+    .replace(/(?:\r?\n[ \t]*)+$/, '');
+  if (normalized.trim().length === 0) {
+    return [];
+  }
+  const rawLines = normalized.split(/\r?\n/);
   const result: RenderBodyLine[] = [];
   const ruleWidth = Math.min(Math.max(20, terminalWidth - 6), 60);
 
   let inCodeBlock = false;
   let inMathBlock = false;
-  let codeLang = '';
 
   for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex++) {
     const rawLine = rawLines[lineIndex];
     const fenceMatch = rawLine.match(/^\s*```(.*)$/);
     if (fenceMatch && !inMathBlock) {
-      if (!inCodeBlock) {
-        inCodeBlock = true;
-        codeLang = fenceMatch[1].trim();
-        const label = codeLang ? ` ${codeLang} ` : '';
-        const side = Math.max(3, Math.floor((ruleWidth - label.length) / 2));
-        result.push({
-          spans: [
-            {
-              text: `${'─'.repeat(side)}${label}${'─'.repeat(side)}`,
-              color: 'muted',
-              dim: true,
-            },
-          ],
-        });
-      } else {
-        inCodeBlock = false;
-        codeLang = '';
-        result.push({
-          spans: [{ text: '─'.repeat(ruleWidth), color: 'muted', dim: true }],
-        });
-      }
+      inCodeBlock = !inCodeBlock;
       continue;
     }
 
@@ -657,7 +656,7 @@ export function renderMarkdown(
     // Horizontal rule
     if (/^\s*(?:---|\*\*\*|___)\s*$/.test(rawLine)) {
       result.push({
-        spans: [{ text: '─'.repeat(ruleWidth), color: 'muted', dim: true }],
+        spans: [{ text: '─'.repeat(ruleWidth), color: 'subtle' }],
       });
       continue;
     }
@@ -665,13 +664,11 @@ export function renderMarkdown(
     // Headings
     const headingMatch = rawLine.match(/^(#{1,4})\s+(.+)$/);
     if (headingMatch) {
-      const level = headingMatch[1].length;
-      const prefix = level === 1 ? '' : level === 2 ? '' : '  ';
       result.push({
         spans: [
           {
-            text: `${prefix}${headingMatch[2]}`,
-            color: level <= 2 ? 'accent' : 'primary',
+            text: headingMatch[2],
+            color: 'heading',
             bold: true,
           },
         ],
@@ -684,7 +681,7 @@ export function renderMarkdown(
     if (quoteMatch) {
       result.push({
         spans: [
-          { text: '│ ', color: 'muted', dim: true },
+          { text: '│ ', color: 'subtle' },
           ...parseInlineMarkdown(quoteMatch[1], options),
         ],
       });

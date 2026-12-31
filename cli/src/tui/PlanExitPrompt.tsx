@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 import type { PlanExitOption, PlanExitRequest } from '../session/types.js';
+import { UI_ICONS } from '../render/icons.js';
 import { renderMarkdown } from '../render/markdown.js';
 import { formatDisplayPath } from '../render/terminalText.js';
 import { resolveColor, type ThemePalette } from '../render/theme.js';
@@ -159,7 +160,7 @@ export const PlanExitPrompt: React.FC<PlanExitPromptProps> = ({
           return (
             <Text key={opt.key} wrap="wrap">
               <Text color={active ? accent : muted} bold={active}>
-                {active ? '❯ ' : '  '}
+                {active ? `${UI_ICONS.pointer} ` : '  '}
                 {idx + 1}. {opt.label}
               </Text>
             </Text>
