@@ -32,12 +32,18 @@ import {
   buildSlashSuggestions,
   type SlashSuggestion,
 } from '../input/completions.js';
+import { FEED_ICONS, STATUS_ICONS } from '../render/icons.js';
 import { buildPasteInput } from '../input/pasteAttachments.js';
 import {
   sendTerminalBell,
   shouldNotifyOnPermissionRequest,
   shouldNotifyOnTurnComplete,
 } from '../platform/notify.js';
+import {
+  nextExpandLevel,
+  resolveEffectiveExpandLevel,
+  type ExpandLevel,
+} from '../render/expandHint.js';
 import {
   groupFeedBlocks,
   groupFeedBlocksByTurns,
@@ -73,7 +79,7 @@ import { CommandsPanel } from './CommandsPanel.js';
 import { ConfigPanel } from './ConfigPanel.js';
 import { CronPanel } from './CronPanel.js';
 import { DesignPanel } from './DesignPanel.js';
-import { FeedBlockView } from './FeedBlockView.js';
+import { FeedBlockView, GUTTER_WIDTH } from './FeedBlockView.js';
 import { GoalBar } from './GoalBar.js';
 import { GoalPanel } from './GoalPanel.js';
 import { GroupedToolView } from './GroupedToolView.js';
@@ -186,6 +192,9 @@ type StaticItem =
       readonly kind: 'render_item';
       readonly id: string;
       readonly item: FeedRenderItem;
+      readonly isLast: boolean;
+      readonly inLastTurn: boolean;
+      readonly compactBottom?: boolean;
     };
 
 export const App: React.FC<AppProps> = ({
@@ -302,7 +311,7 @@ export const App: React.FC<AppProps> = ({
   const onClearScreenRef = useRef(onClearScreen);
   onClearScreenRef.current = onClearScreen;
 
-  const [expanded, setExpanded] = useState(false);
+  const [expandLevel, setExpandLevel] = useState<ExpandLevel>('collapsed');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [hasInputDraft, setHasInputDraft] = useState(false);
   const [restoredDraft, setRestoredDraft] = useState<RestoredDraft | null>(null);
@@ -539,10 +548,18 @@ export const App: React.FC<AppProps> = ({
     const prevCount = prevUserCountRef.current;
     prevUserCountRef.current = userCount;
     if (prevCount > 0 && userCount > prevCount && lastUserIdx > 0) {
-      const prevTurnHadProjectEdit = snapshot.committedBlocks
-        .slice(prevTurnStart, lastUserIdx)
-        .some((b) => isProjectFileEditToolBlock(b));
-      if (prevTurnHadProjectEdit) {
+      const prevTurnBlocks = snapshot.committedBlocks.slice(
+        prevTurnStart,
+        lastUserIdx,
+      );
+      const prevTurnNeedsFold =
+        prevTurnBlocks.some(
+          (b) =>
+            isProjectFileEditToolBlock(b) ||
+            (b.kind === 'tool' && b.tool.toolName === 'edit_notebook'),
+        ) ||
+        prevTurnBlocks[prevTurnBlocks.length - 1]?.kind === 'tool';
+      if (prevTurnNeedsFold) {
         triggerRepaint();
       }
     }
@@ -554,25 +571,75 @@ export const App: React.FC<AppProps> = ({
       snapshot.state === 'processing',
     );
     const settledItems = groupFeedBlocksByTurns(settled, { tailClosed: true });
-    const nextStatic: StaticItem[] = [
-      { kind: 'banner', id: `banner-${repaintGen}` },
-      ...settledItems.map((item) => ({
-        kind: 'render_item' as const,
-        id: `${repaintGen}-${item.id}`,
-        item,
-      })),
-    ];
     const nextLive = groupFeedBlocks([...trailingOpen, ...snapshot.liveBlocks], {
       tailClosed: false,
       groupEdits: false,
     });
+    const liveHasUser = nextLive.some(
+      (i) => i.kind === 'block' && i.block.kind === 'user',
+    );
+    let lastUserSettledIdx = -1;
+    for (let i = settledItems.length - 1; i >= 0; i--) {
+      const entry = settledItems[i];
+      if (entry.kind === 'block' && entry.block.kind === 'user') {
+        lastUserSettledIdx = i;
+        break;
+      }
+    }
+    const nextStatic: StaticItem[] = [
+      { kind: 'banner', id: `banner-${repaintGen}` },
+      ...settledItems.map((item, idx) => {
+        const nextItem = settledItems[idx + 1] ?? nextLive[0];
+        const compactBottom =
+          item.kind === 'block' &&
+          item.block.kind === 'user' &&
+          nextItem?.kind === 'block' &&
+          nextItem.block.kind === 'file_reference';
+        return {
+          kind: 'render_item' as const,
+          id: `${repaintGen}-${item.id}`,
+          item,
+          isLast: nextLive.length === 0 && idx === settledItems.length - 1,
+          inLastTurn: !liveHasUser && idx > lastUserSettledIdx,
+          compactBottom,
+        };
+      }),
+    ];
     return { staticItems: nextStatic, liveItems: nextLive };
   }, [snapshot.committedBlocks, snapshot.liveBlocks, snapshot.state, repaintGen]);
 
+  const hasToolGroups = useMemo(
+    () =>
+      staticItems.some(
+        (i) =>
+          i.kind === 'render_item' &&
+          (i.item.kind === 'tool_group' || i.item.kind === 'mcp_run'),
+      ) ||
+      liveItems.some((i) => i.kind === 'tool_group' || i.kind === 'mcp_run'),
+    [staticItems, liveItems],
+  );
+
+  const effectiveExpandLevel = resolveEffectiveExpandLevel(
+    expandLevel,
+    hasToolGroups,
+  );
+  const isFullExpanded = effectiveExpandLevel === 'full';
+
+  const prevHasToolGroupsRef = useRef(hasToolGroups);
+  useEffect(() => {
+    if (prevHasToolGroupsRef.current !== hasToolGroups) {
+      prevHasToolGroupsRef.current = hasToolGroups;
+      if (!hasToolGroups && expandLevel === 'steps') {
+        setExpandLevel('collapsed');
+      }
+      triggerRepaint();
+    }
+  }, [hasToolGroups, expandLevel, triggerRepaint]);
+
   const handleToggleExpand = useCallback(() => {
-    setExpanded((prev) => !prev);
+    setExpandLevel((prev) => nextExpandLevel(prev, hasToolGroups));
     triggerRepaint();
-  }, [triggerRepaint]);
+  }, [hasToolGroups, triggerRepaint]);
 
   const slashSuggestions = useMemo(
     () => buildSlashSuggestions(commands, dynamicSlashSuggestions),
@@ -754,7 +821,7 @@ export const App: React.FC<AppProps> = ({
                 count: result.restoredFiles.length,
               })
             : t(activeLang, 'turns.msg.forkedOnly', { index: turn.index }),
-          'info',
+          'muted',
           'Fork',
         );
       } catch (err) {
@@ -796,11 +863,14 @@ export const App: React.FC<AppProps> = ({
           return;
         }
         onFlushTranscript?.();
-        if (turn.rawText) {
+        if (turn.rawText || (turn.pastes && turn.pastes.length > 0)) {
           restoredDraftSeqRef.current += 1;
           setRestoredDraft({
             seq: restoredDraftSeqRef.current,
             text: turn.rawText,
+            ...(turn.pastes && turn.pastes.length > 0
+              ? { pastes: turn.pastes }
+              : {}),
           });
         }
         controller.appendSystemNotice(
@@ -810,7 +880,7 @@ export const App: React.FC<AppProps> = ({
                 count: result.restoredFiles.length,
               })
             : t(activeLang, 'turns.msg.forkedOnly', { index: turn.index }),
-          'info',
+          'muted',
           'Rewind',
         );
       } catch (err) {
@@ -880,7 +950,7 @@ export const App: React.FC<AppProps> = ({
               index: turn.index,
               sessionId: result.sessionId.slice(0, 8),
             }),
-            'info',
+            'muted',
             'Branch',
           );
         } else {
@@ -889,7 +959,7 @@ export const App: React.FC<AppProps> = ({
               index: turn.index,
               sessionId: result.sessionId.slice(0, 8),
             }),
-            'info',
+            'muted',
             'Branch',
           );
         }
@@ -952,10 +1022,7 @@ export const App: React.FC<AppProps> = ({
       }
       if (sessionId === controller.getSnapshot().sessionId) {
         setActivePanel('none');
-        controller.appendSystemNotice(
-          t(activeLang, 'app.resumeAlreadyActive'),
-          'info',
-        );
+        showStatusNotice(t(activeLang, 'app.resumeAlreadyActive'), 'info');
         return;
       }
       setActivePanel('none');
@@ -971,7 +1038,7 @@ export const App: React.FC<AppProps> = ({
         );
       }
     },
-    [activeLang, controller, onSwitchSession],
+    [activeLang, controller, onSwitchSession, showStatusNotice],
   );
 
   const handleRenameSession = useCallback(
@@ -1171,7 +1238,7 @@ export const App: React.FC<AppProps> = ({
                   docPath: data.docPath,
                 })
               : t(activeLang, 'handoff.created'),
-            'info',
+            'muted',
             'Handoff',
           );
           nextCtrl.sendInput(data.prompt);
@@ -1507,22 +1574,29 @@ export const App: React.FC<AppProps> = ({
                   theme={activeTheme}
                   lang={activeLang}
                   showThinkingText={activeShowThinkingText}
-                  expanded={expanded}
+                  expanded={isFullExpanded}
+                  expandLevel={effectiveExpandLevel}
+                  hasToolGroups={hasToolGroups}
+                  isLast={item.isLast}
+                  inLastTurn={item.inLastTurn}
+                  compactBottom={item.compactBottom}
                 />
               ) : (
-                <GroupedToolView
-                  kind={item.item.kind}
-                  server={
-                    item.item.kind === 'mcp_run' ? item.item.server : undefined
-                  }
-                  blocks={item.item.blocks}
-                  registry={registry}
-                  terminalWidth={terminalWidth}
-                  workingDir={snapshot.workingDir}
-                  theme={activeTheme}
-                  lang={activeLang}
-                  expanded={expanded}
-                />
+                <Box paddingRight={GUTTER_WIDTH}>
+                  <GroupedToolView
+                    kind={item.item.kind}
+                    server={
+                      item.item.kind === 'mcp_run' ? item.item.server : undefined
+                    }
+                    blocks={item.item.blocks}
+                    registry={registry}
+                    terminalWidth={Math.max(20, terminalWidth - GUTTER_WIDTH)}
+                    workingDir={snapshot.workingDir}
+                    theme={activeTheme}
+                    lang={activeLang}
+                    expandLevel={effectiveExpandLevel}
+                  />
+                </Box>
               )}
             </Box>
           );
@@ -1531,7 +1605,7 @@ export const App: React.FC<AppProps> = ({
 
       {/* Live region: streaming assistant output, running tools, active permission/panel */}
       <Box flexDirection="column">
-        {liveItems.map((item) =>
+        {liveItems.map((item, idx) =>
           item.kind === 'block' ? (
             <FeedBlockView
               key={item.id}
@@ -1542,21 +1616,31 @@ export const App: React.FC<AppProps> = ({
               theme={activeTheme}
               lang={activeLang}
               showThinkingText={activeShowThinkingText}
-              expanded={expanded}
+              expanded={isFullExpanded}
+              expandLevel={effectiveExpandLevel}
+              hasToolGroups={hasToolGroups}
+              isLast={idx === liveItems.length - 1}
+              inLastTurn={true}
+              compactBottom={
+                item.block.kind === 'user' &&
+                liveItems[idx + 1]?.kind === 'block' &&
+                liveItems[idx + 1]?.block.kind === 'file_reference'
+              }
             />
           ) : (
-            <GroupedToolView
-              key={item.id}
-              kind={item.kind}
-              server={item.kind === 'mcp_run' ? item.server : undefined}
-              blocks={item.blocks}
-              registry={registry}
-              terminalWidth={terminalWidth}
-              workingDir={snapshot.workingDir}
-              theme={activeTheme}
-              lang={activeLang}
-              expanded={expanded}
-            />
+            <Box key={item.id} paddingRight={GUTTER_WIDTH}>
+              <GroupedToolView
+                kind={item.kind}
+                server={item.kind === 'mcp_run' ? item.server : undefined}
+                blocks={item.blocks}
+                registry={registry}
+                terminalWidth={Math.max(20, terminalWidth - GUTTER_WIDTH)}
+                workingDir={snapshot.workingDir}
+                theme={activeTheme}
+                lang={activeLang}
+                expandLevel={effectiveExpandLevel}
+              />
+            </Box>
           ),
         )}
 
@@ -1667,11 +1751,11 @@ export const App: React.FC<AppProps> = ({
             lang={activeLang}
             onSelectTheme={(nextThemeId) => {
               handleUpdateConfig({ theme: nextThemeId });
-              controller.appendSystemNotice(
+              showStatusNotice(
                 t(activeLang, 'cmd.theme.switched', {
                   theme: t(activeLang, `theme.${nextThemeId}`),
                 }),
-                'info',
+                'success',
               );
             }}
             onClose={() => setActivePanel('none')}
@@ -1907,9 +1991,9 @@ export const App: React.FC<AppProps> = ({
           lang={activeLang}
         />
         {snapshot.agentMode === 'Design' && (
-          <Box paddingX={1}>
+          <Box paddingRight={1}>
             <Text color={resolveColor(activeTheme, 'accent')} wrap="truncate-end">
-              {t(activeLang, 'app.designModeHint')}
+              {FEED_ICONS.designMode} {t(activeLang, 'app.designModeHint')}
             </Text>
           </Box>
         )}
@@ -1919,11 +2003,13 @@ export const App: React.FC<AppProps> = ({
             terminalWidth={terminalWidth}
             theme={activeTheme}
             lang={activeLang}
-            expanded={expanded}
+            expanded={isFullExpanded}
+            expandLevel={effectiveExpandLevel}
+            hasToolGroups={hasToolGroups}
           />
         )}
         {showHighUsageHint && (
-          <Box paddingX={1}>
+          <Box paddingRight={1}>
             <Text
               color={resolveColor(
                 activeTheme,
@@ -1931,13 +2017,15 @@ export const App: React.FC<AppProps> = ({
               )}
               wrap="truncate-end"
             >
+              {STATUS_ICONS.warning}{' '}
               {t(activeLang, 'app.highUsageWarning', { pct: usagePct })}
             </Text>
           </Box>
         )}
         {showHandoffHint && (
-          <Box paddingX={1}>
+          <Box paddingRight={1}>
             <Text color={resolveColor(activeTheme, 'accent')} wrap="truncate-end">
+              {STATUS_ICONS.info}{' '}
               {t(activeLang, 'app.handoffSuggestHint', { pct: usagePct })}
             </Text>
           </Box>
@@ -1960,6 +2048,8 @@ export const App: React.FC<AppProps> = ({
             void handleSubmit(payload);
           }}
           onCtrlC={handleCtrlC}
+          expandLevel={effectiveExpandLevel}
+          hasToolGroups={hasToolGroups}
           onToggleExpand={handleToggleExpand}
           onEmptyEnter={handleEmptyEnter}
           onEscape={() => {

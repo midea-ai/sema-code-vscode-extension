@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 import type { ToolPermissionRequest } from '../session/types.js';
+import { UI_ICONS } from '../render/icons.js';
 import { resolveColor, type ThemePalette } from '../render/theme.js';
 import type { RenderContext, ToolRendererRegistry } from '../render/tools/types.js';
 import { formatDisplayPath } from '../render/terminalText.js';
+import { baseName } from '../render/tools/helpers.js';
+import { parseMcpToolName } from '../render/tools/mcpRenderer.js';
 import { ToolBodyView } from './StyledLines.js';
 
 interface PermissionPromptProps {
@@ -19,6 +22,27 @@ interface PermissionPromptProps {
 }
 
 const OPTION_ORDER = ['agree', 'allow', 'refuse'];
+
+const TOOL_TITLE_LABELS: Record<string, string> = {
+  view_file: 'Read',
+  write_file: 'Write',
+  patch_file: 'Edit',
+  run_shell: 'Shell Command',
+  fetch_url: 'Fetch',
+  skill: 'Skill',
+  generate_image: 'Generate Image',
+  sub_agent: 'Sub Agent',
+  search_files: 'Search Files',
+  search_content: 'Search Content',
+  edit_notebook: 'Edit Notebook',
+  ask_form: 'Ask',
+  pick_option: 'Ask',
+  create_cron: 'Create Cron',
+  delete_cron: 'Delete Cron',
+  list_crons: 'List Crons',
+  peek_bg_job: 'Peek Job',
+  stop_bg_job: 'Stop Job',
+};
 
 export const PermissionPrompt: React.FC<PermissionPromptProps> = ({
   request,
@@ -93,12 +117,27 @@ export const PermissionPrompt: React.FC<PermissionPromptProps> = ({
     ? renderer.renderPermissionPreview(request, ctx)
     : null;
 
-  const titleLabel =
-    request.toolName === 'patch_file' || request.toolName === 'write_file'
-      ? `${request.toolName === 'write_file' ? 'Write' : 'Edit'} · ${formatDisplayPath(request.title, workingDir)}`
-      : request.toolName === 'run_shell'
-        ? 'Shell Command'
-        : `${request.toolName}${request.title ? ` · ${request.title}` : ''}`;
+  const mcpTool = parseMcpToolName(request.toolName);
+  const toolLabel = TOOL_TITLE_LABELS[request.toolName] ?? request.toolName;
+  let titleLabel: string;
+  if (request.toolName === 'patch_file' || request.toolName === 'write_file') {
+    titleLabel = `${toolLabel} · ${formatDisplayPath(request.title, workingDir)}`;
+  } else if (
+    request.toolName === 'run_shell' ||
+    request.toolName === 'fetch_url'
+  ) {
+    titleLabel = toolLabel;
+  } else if (request.toolName === 'view_file') {
+    titleLabel = `${toolLabel} · ${baseName(request.title)}`;
+  } else if (mcpTool) {
+    titleLabel = `MCP · ${mcpTool.server}:${mcpTool.tool}`;
+  } else {
+    const detail =
+      request.toolName === 'generate_image'
+        ? request.title.replace(/^generate\s+image\s*/i, '').trim()
+        : request.title.trim();
+    titleLabel = detail ? `${toolLabel} · ${detail}` : toolLabel;
+  }
 
   return (
     <Box
@@ -134,7 +173,7 @@ export const PermissionPrompt: React.FC<PermissionPromptProps> = ({
                 color={resolveColor(theme, active ? 'accent' : 'muted')}
                 bold={active}
               >
-                {active ? '❯ ' : '  '}
+                {active ? `${UI_ICONS.pointer} ` : '  '}
                 {idx + 1}. {opt.label}
               </Text>
             </Text>

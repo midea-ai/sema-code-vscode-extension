@@ -1,10 +1,17 @@
+import { t } from '../../i18n/index.js';
 import type { ToolBlock, ToolPermissionRequest } from '../../session/types.js';
 import { formatExpandHintSuffix } from '../expandHint.js';
 import {
   collapseToSingleLine,
+  displayWidth,
   processTerminalOutput,
   truncateEnd,
 } from '../terminalText.js';
+import {
+  TOOL_ICONS,
+  formatBashCommandLines,
+  formatErrorBody,
+} from './helpers.js';
 import type {
   RenderBodyLine,
   RenderBodyView,
@@ -13,8 +20,35 @@ import type {
   ToolRenderer,
 } from './types.js';
 
-const TAIL_WINDOW_LINES = 6;
-const ERROR_MAX_LINES = 8;
+const COLLAPSED_TAIL_LINES = 2;
+const EXPANDED_TAIL_LINES = 100;
+
+function getBashAction(block: ToolBlock, lang: 'zh' | 'en'): string {
+  return block.status === 'running'
+    ? t(lang, 'tool.running')
+    : block.status === 'error'
+      ? t(lang, 'tool.failed.shell')
+      : block.status === 'denied'
+        ? t(lang, 'tool.permissionRefused')
+        : block.status === 'interrupted'
+          ? t(lang, 'tool.ranInterrupted')
+          : t(lang, 'tool.ran');
+}
+
+function shouldShowCommandLineInBody(
+  block: ToolBlock,
+  ctx: RenderContext,
+): boolean {
+  const rawCmd = (block.title || '').trim();
+  if (!rawCmd) return false;
+  const summary = (block.summary || '').trim();
+  if (summary && summary !== rawCmd) return true;
+  if (/\r?\n/.test(rawCmd)) return true;
+  const action = getBashAction(block, ctx.lang);
+  const overhead = 3 + displayWidth(action);
+  const maxHeaderWidth = Math.max(16, ctx.terminalWidth - overhead);
+  return displayWidth(collapseToSingleLine(rawCmd)) > maxHeaderWidth;
+}
 
 export const bashToolRenderer: ToolRenderer = {
   id: 'bash',
@@ -22,15 +56,44 @@ export const bashToolRenderer: ToolRenderer = {
   match: (toolName) => toolName === 'run_shell',
 
   renderHeader(block: ToolBlock, ctx: RenderContext): ToolHeaderView {
+    const action = getBashAction(block, ctx.lang);
+
     const rawTarget = collapseToSingleLine(block.summary || block.title || '');
-    const maxWidth = Math.max(20, ctx.terminalWidth - 22);
+    const overhead = 3 + displayWidth(action);
+    const maxWidth = Math.max(16, ctx.terminalWidth - overhead);
+
     return {
-      action: 'Bash',
-      target: truncateEnd(rawTarget, maxWidth),
+      icon: TOOL_ICONS.bash,
+      action,
+      target: rawTarget ? truncateEnd(rawTarget, maxWidth) : undefined,
     };
   },
 
   renderBody(block: ToolBlock, ctx: RenderContext): RenderBodyView | null {
+    const maxLineWidth = Math.max(20, ctx.terminalWidth - 4);
+    const showCmdLines = shouldShowCommandLineInBody(block, ctx);
+
+    if (block.status === 'error' || block.status === 'denied') {
+      const errorBody = formatErrorBody(block.content, block.status, ctx);
+      if (!ctx.expanded || !showCmdLines) {
+        return errorBody;
+      }
+      const cmdLines = formatBashCommandLines(block.title, maxLineWidth, true);
+      if (!errorBody) {
+        return { lines: cmdLines, totalLines: cmdLines.length, truncated: false };
+      }
+      return {
+        ...errorBody,
+        lines: [...cmdLines, ...errorBody.lines],
+      };
+    }
+
+    // Matches VS Code BashBlock: only running / trailing (isLast) / expanded shows body
+    const isLast = ctx.isLast ?? false;
+    if (block.status !== 'running' && !ctx.expanded && !isLast) {
+      return null;
+    }
+
     const raw =
       typeof block.content === 'string'
         ? block.content
@@ -42,16 +105,23 @@ export const bashToolRenderer: ToolRenderer = {
       (line) => line.trim().length > 0,
     );
 
+    const cmdLines = showCmdLines
+      ? formatBashCommandLines(block.title, maxLineWidth, ctx.expanded, 2)
+      : [];
+
     if (processed.length === 0) {
+      if (cmdLines.length > 0) {
+        return { lines: cmdLines, totalLines: cmdLines.length, truncated: false };
+      }
       if (block.status === 'running') {
         return {
           lines: [
             {
+              wrap: 'truncate-end',
               spans: [
                 {
                   text: ctx.lang === 'en' ? 'Running…' : '执行中…',
-                  color: 'muted',
-                  dim: true,
+                  color: 'subtle',
                 },
               ],
             },
@@ -61,42 +131,53 @@ export const bashToolRenderer: ToolRenderer = {
       return null;
     }
 
-    const limit =
-      block.status === 'error'
-        ? ERROR_MAX_LINES
-        : ctx.expanded
-          ? 200
-          : TAIL_WINDOW_LINES;
+    const limit = ctx.expanded ? EXPANDED_TAIL_LINES : COLLAPSED_TAIL_LINES;
     const totalLines = processed.length;
     const visible =
       totalLines > limit ? processed.slice(totalLines - limit) : processed;
     const omitted = totalLines > limit ? totalLines - limit : 0;
-    const maxLineWidth = Math.max(20, ctx.terminalWidth - 8);
-    const color =
-      block.status === 'error'
-        ? 'error'
-        : block.status === 'denied' || block.status === 'interrupted'
-          ? 'warning'
-          : 'muted';
+    const color = 'muted';
 
-    const lines: RenderBodyLine[] = visible.map((line) => ({
-      spans: [{ text: truncateEnd(line, maxLineWidth), color }],
+    const outputLines: RenderBodyLine[] = visible.map((line) => ({
+      wrap: ctx.expanded ? 'wrap' : 'truncate-end',
+      spans: [
+        {
+          text: ctx.expanded ? line : truncateEnd(line, maxLineWidth),
+          color,
+        },
+      ],
     }));
 
-    const expandHint = formatExpandHintSuffix(ctx.expanded);
+    const omittedText =
+      omitted > 0
+        ? `${t(ctx.lang, 'tool.omittedLines', { count: omitted })}${formatExpandHintSuffix(ctx.expanded, ctx)}`
+        : null;
+
+    if (cmdLines.length > 0) {
+      const lines: RenderBodyLine[] = [...cmdLines];
+      if (omittedText) {
+        lines.push({
+          wrap: 'truncate-end',
+          spans: [{ text: omittedText, color: 'subtle' }],
+        });
+      }
+      lines.push(...outputLines);
+      return {
+        lines,
+        totalLines,
+        truncated: omitted > 0,
+      };
+    }
 
     return {
-      lines,
+      lines: outputLines,
       totalLines,
       truncated: omitted > 0,
-      ...(omitted > 0
+      ...(omittedText
         ? {
             truncationHint: {
               position: 'top' as const,
-              text:
-                ctx.lang === 'en'
-                  ? `… ${omitted} lines omitted${expandHint}`
-                  : `… 已省略 ${omitted} 行${expandHint}`,
+              text: omittedText,
             },
           }
         : {}),
@@ -110,17 +191,18 @@ export const bashToolRenderer: ToolRenderer = {
     const lines: RenderBodyLine[] = [];
     // Never truncate shell command in permission preview so dangerous flags remain visible
     const cmdLines = (req.title || '').split(/\r?\n/);
-    for (const cmdLine of cmdLines) {
+    for (let i = 0; i < cmdLines.length; i++) {
       lines.push({
-        spans: [{ text: cmdLine }],
+        wrap: 'wrap',
+        spans: [{ text: i === 0 ? `$ ${cmdLines[i]}` : `  ${cmdLines[i]}` }],
       });
     }
 
-    const desc =
-      typeof req.content === 'string' ? req.content.trim() : '';
+    const desc = typeof req.content === 'string' ? req.content.trim() : '';
     if (desc) {
       lines.push({
-        spans: [{ text: desc, color: 'muted', dim: true }],
+        wrap: 'wrap',
+        spans: [{ text: desc, color: 'subtle' }],
       });
     }
 

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 import { t, type CliLang } from '../i18n/index.js';
+import { UI_ICONS } from '../render/icons.js';
 import {
   formatDiffBody,
   type DiffContent,
@@ -53,7 +54,7 @@ export function fileDiffToDiffContent(diff: FileDiffData): DiffContent | null {
           lines: rawLines.map((l) => `+${l}`),
         },
       ],
-      diffText: diff.currentText,
+      diffText: '',
     };
   }
   if (diff.state === 'deleted' && typeof diff.baselineText === 'string') {
@@ -217,9 +218,10 @@ export const ChangesPanel: React.FC<ChangesPanelProps> = ({
     if (!content) return null;
     return formatDiffBody(content, {
       maxLines: 5000,
-      terminalWidth,
+      terminalWidth: Math.max(40, terminalWidth - 4),
       lang,
       expanded: true,
+      filePath: activeDiff.filePath,
     });
   }, [activeDiff, lang, terminalWidth]);
 
@@ -368,6 +370,9 @@ export const ChangesPanel: React.FC<ChangesPanelProps> = ({
                   <Text
                     key={sIdx}
                     color={span.color ? resolveColor(theme, span.color) : undefined}
+                    backgroundColor={
+                      span.bgColor ? resolveColor(theme, span.bgColor) : undefined
+                    }
                     bold={span.bold}
                     dimColor={span.dim}
                   >
@@ -449,7 +454,7 @@ export const ChangesPanel: React.FC<ChangesPanelProps> = ({
             return (
               <Text key={file.filePath} wrap="truncate-end">
                 <Text color={isSelected ? accent : muted} bold={isSelected}>
-                  {isSelected ? '❯ ' : '  '}
+                  {isSelected ? `${UI_ICONS.pointer} ` : '  '}
                 </Text>
                 <Text color={badgeColor} bold>
                   [{badge}]

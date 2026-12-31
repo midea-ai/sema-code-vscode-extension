@@ -1,7 +1,13 @@
+import { t } from '../../i18n/index.js';
 import type { ToolBlock } from '../../session/types.js';
 import { formatExpandHintSuffix } from '../expandHint.js';
 import { renderMarkdown } from '../markdown.js';
-import { collapseToSingleLine, truncateEnd } from '../terminalText.js';
+import {
+  collapseToSingleLine,
+  displayWidth,
+  truncateEnd,
+} from '../terminalText.js';
+import { TOOL_ICONS, formatErrorBody } from './helpers.js';
 import type {
   RenderBodyView,
   RenderContext,
@@ -10,7 +16,11 @@ import type {
   ToolRenderer,
 } from './types.js';
 
-const REVIEWER_AGENT_NAMES = new Set(['reviewer', 'code-reviewer', 'codereviewer']);
+const REVIEWER_AGENT_NAMES = new Set([
+  'reviewer',
+  'code-reviewer',
+  'codereviewer',
+]);
 
 function isReviewerAgent(agentType?: string): boolean {
   if (!agentType) return false;
@@ -26,31 +36,54 @@ export const agentToolRenderer: ToolRenderer = {
     const meta = block.agentMeta;
     const agentType = meta?.agentType || 'Agent';
     const rawTitle = collapseToSingleLine(meta?.title || block.title || '');
-    const maxWidth = Math.max(20, ctx.terminalWidth - 28);
-    const target = rawTitle ? `${agentType}: ${rawTitle}` : agentType;
+    const isReview = isReviewerAgent(meta?.agentType);
 
     const badges: ToolBadge[] = [];
     if (meta?.background) {
-      badges.push({ text: '[bg]', tone: 'accent' });
+      badges.push({
+        text: `[${t(ctx.lang, 'tool.agent.background')}]`,
+        tone: 'muted',
+      });
     }
     if (meta && meta.stepCount > 0) {
       badges.push({
-        text: ctx.lang === 'en' ? `${meta.stepCount} steps` : `${meta.stepCount} 步`,
+        text: t(ctx.lang, 'tool.agent.steps', { count: meta.stepCount }),
         tone: 'muted',
       });
     }
 
+    const badgesWidth = badges.reduce(
+      (sum, b) => sum + 2 + displayWidth(b.text),
+      0,
+    );
+    const maxWidth = Math.max(18, ctx.terminalWidth - 4 - badgesWidth);
+
+    // Matches VS Code AgentBlock.tsx title construction
+    let label: string;
+    if (isReview) {
+      if (block.status === 'running') {
+        label = t(ctx.lang, 'tool.review.running', { title: rawTitle });
+      } else if (block.status === 'completed') {
+        label = t(ctx.lang, 'tool.review.finished', { title: rawTitle });
+      } else {
+        label = rawTitle || agentType;
+      }
+    } else {
+      label = rawTitle ? `${agentType}(${rawTitle})` : agentType;
+    }
+
     return {
-      action: 'Agent',
-      target: truncateEnd(target, maxWidth),
+      icon: TOOL_ICONS.agentDone,
+      iconTone: 'success',
+      action: truncateEnd(label, maxWidth),
       badges: badges.length > 0 ? badges : undefined,
-      tone: 'accent',
+      tone: 'secondary',
     };
   },
 
   renderBody(block: ToolBlock, ctx: RenderContext): RenderBodyView | null {
     const meta = block.agentMeta;
-    const maxWidth = Math.max(20, ctx.terminalWidth - 8);
+    const maxWidth = Math.max(20, ctx.terminalWidth - 4);
 
     if (block.status === 'running') {
       const progressText = meta?.lastAction
@@ -61,7 +94,8 @@ export const agentToolRenderer: ToolRenderer = {
       return {
         lines: [
           {
-            spans: [{ text: progressText, color: 'muted', dim: true }],
+            wrap: 'truncate-end',
+            spans: [{ text: progressText, color: 'subtle' }],
           },
         ],
       };
@@ -76,43 +110,26 @@ export const agentToolRenderer: ToolRenderer = {
           : '');
 
     if (block.status === 'error' || block.status === 'interrupted') {
-      const color = block.status === 'error' ? 'error' : 'warning';
-      const rawLines = rawText
-        .split(/\r?\n/)
-        .filter((l) => l.trim().length > 0);
-      if (rawLines.length === 0) return null;
-      const limit = ctx.expanded ? 80 : 6;
-      const visible = rawLines.slice(0, limit);
-      const omitted = rawLines.length - visible.length;
-      return {
-        lines: visible.map((line) => ({
-          spans: [{ text: truncateEnd(line, maxWidth), color }],
-        })),
-        totalLines: rawLines.length,
-        truncated: omitted > 0,
-        ...(omitted > 0
-          ? {
-              truncationHint: {
-                position: 'bottom' as const,
-                text:
-                  ctx.lang === 'en'
-                    ? `… +${omitted} lines${formatExpandHintSuffix(ctx.expanded)}`
-                    : `… 还有 ${omitted} 行${formatExpandHintSuffix(ctx.expanded)}`,
-              },
-            }
-          : {}),
-      };
+      return formatErrorBody(rawText, block.status, ctx);
     }
 
     if (!rawText.trim()) return null;
 
     // Reviewer sub-agent expands its final markdown review directly (matching AgentBlock.tsx)
     if (isReviewerAgent(meta?.agentType) || ctx.expanded) {
-      const mdLines = renderMarkdown(rawText, Math.max(24, ctx.terminalWidth - 8), {
-        workingDir: ctx.workingDir,
-      });
-      const limit = isReviewerAgent(meta?.agentType) && !ctx.expanded ? 60 : 120;
-      const visible = mdLines.slice(0, limit);
+      const mdLines = renderMarkdown(
+        rawText,
+        Math.max(24, ctx.terminalWidth - 4),
+        {
+          workingDir: ctx.workingDir,
+        },
+      );
+      const limit =
+        isReviewerAgent(meta?.agentType) && !ctx.expanded ? 60 : 120;
+      const visible = mdLines.slice(0, limit).map((line) => ({
+        ...line,
+        wrap: 'wrap' as const,
+      }));
       const omitted = mdLines.length - visible.length;
       return {
         lines: visible,
@@ -122,10 +139,7 @@ export const agentToolRenderer: ToolRenderer = {
           ? {
               truncationHint: {
                 position: 'bottom' as const,
-                text:
-                  ctx.lang === 'en'
-                    ? `… +${omitted} lines${formatExpandHintSuffix(ctx.expanded)}`
-                    : `… 还有 ${omitted} 行${formatExpandHintSuffix(ctx.expanded)}`,
+                text: `${t(ctx.lang, 'tool.moreLines', { count: omitted })}${formatExpandHintSuffix(ctx.expanded, ctx)}`,
               },
             }
           : {}),
@@ -143,6 +157,7 @@ export const agentToolRenderer: ToolRenderer = {
 
     return {
       lines: visible.map((line) => ({
+        wrap: 'truncate-end' as const,
         spans: [{ text: truncateEnd(line, maxWidth), color: 'muted' }],
       })),
       totalLines: summaryLines.length,
@@ -151,10 +166,7 @@ export const agentToolRenderer: ToolRenderer = {
         ? {
             truncationHint: {
               position: 'bottom' as const,
-              text:
-                ctx.lang === 'en'
-                  ? `… +${omitted} lines${formatExpandHintSuffix(false)}`
-                  : `… 还有 ${omitted} 行${formatExpandHintSuffix(false)}`,
+              text: `${t(ctx.lang, 'tool.moreLines', { count: omitted })}${formatExpandHintSuffix(false, ctx)}`,
             },
           }
         : {}),

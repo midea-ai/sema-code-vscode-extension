@@ -1,5 +1,6 @@
 import {
   extractPasteRequestText,
+  isPasteAttachmentRefPath,
   parsePasteInput,
 } from '../input/pasteAttachments.js';
 import { isTurnOpeningUserBlock } from './turns.js';
@@ -242,7 +243,13 @@ export function reduceSessionEvent(
     }
 
     case 'input:processing': {
-      const displayText = event.data.originalInput ?? event.data.input;
+      const parsedPastes = parsePasteInput(event.data.input);
+      const displayText =
+        event.data.originalInput !== undefined
+          ? event.data.originalInput
+          : parsedPastes
+            ? (extractPasteRequestText(event.data.input) ?? '')
+            : event.data.input;
       const isInjected = Boolean(event.data.injected);
       const isGoalRound =
         event.data.source === 'goal' && event.data.goal?.action === 'round';
@@ -253,6 +260,9 @@ export function reduceSessionEvent(
         text: displayText,
         ...(event.data.attachments && event.data.attachments.length > 0
           ? { attachments: event.data.attachments }
+          : {}),
+        ...(parsedPastes && parsedPastes.length > 0
+          ? { pastes: parsedPastes }
           : {}),
         ...(isInjected ? { injected: true } : {}),
         ...(event.data.source ? { source: event.data.source } : {}),
@@ -761,21 +771,28 @@ export function reduceSessionEvent(
             });
 
       const summary = (event.data.summary ?? '').trim();
+      const toolStatus =
+        event.data.status === 'failed'
+          ? ('error' as const)
+          : event.data.status === 'killed'
+            ? ('interrupted' as const)
+            : ('completed' as const);
       const nextCommitted = summary
         ? [
             ...prev.committedBlocks,
             {
-              kind: 'system' as const,
+              kind: 'tool' as const,
               id: nextId('task-end'),
-              level:
-                event.data.status === 'failed'
-                  ? ('error' as const)
-                  : event.data.status === 'killed'
-                    ? ('warning' as const)
-                    : ('info' as const),
-              title: `Background Task (${event.data.status})`,
-              text: summary,
-              timestamp: now,
+              tool: {
+                id: nextId('tb'),
+                toolId: event.data.taskId,
+                toolName: 'bg_task_end',
+                title: summary,
+                content: '',
+                status: toolStatus,
+                startedAt: now,
+                endedAt: now,
+              },
             },
           ]
         : prev.committedBlocks;
@@ -844,11 +861,17 @@ export function reduceSessionEvent(
     case 'session:interrupted': {
       if (isSubAgent(event.data.agentId)) return prev;
       const finalizedLive = finalizeAllLiveBlocks(prev.liveBlocks, now, 'interrupted');
+      const rawText = (event.data.content || '').trim();
+      const displayText =
+        !rawText || rawText === '[Request interrupted by user]'
+          ? 'interrupted'
+          : rawText.replace(/[。.]$/, '');
       const notice: FeedBlock = {
         kind: 'system',
         id: nextId('sys'),
-        level: 'warning',
-        text: event.data.content || '已中断当前操作。',
+        level: 'muted',
+        supplementary: true,
+        text: displayText,
         timestamp: now,
       };
       return {
@@ -951,7 +974,9 @@ export function reduceSessionEvent(
 
     case 'file:reference': {
       const refs = Array.isArray(event.data.references)
-        ? event.data.references
+        ? event.data.references.filter(
+            (ref) => !isPasteAttachmentRefPath(ref.name),
+          )
         : [];
       if (refs.length === 0) return prev;
       const refBlock: FeedBlock = {
@@ -967,22 +992,20 @@ export function reduceSessionEvent(
     }
 
     case 'compact:exec': {
-      const { mode, errMsg, tokenBefore, tokenCompact, compactRate, reason } =
-        event.data;
+      const { mode, errMsg, tokenCompact, reason } = event.data;
       const isFailed = mode === 'failed' || Boolean(errMsg);
-      const pct = Math.round(
-        compactRate > 1 ? compactRate : compactRate * 100,
-      );
-      const modeLabel =
-        mode === 'truncated' ? '截断压缩' : mode === 'failed' ? '压缩失败' : '摘要压缩';
+      const cleanReason = (reason ?? '').trim();
       const detail = isFailed
-        ? errMsg || '上下文压缩失败'
-        : `${modeLabel}：${tokenBefore.toLocaleString()} → ${tokenCompact.toLocaleString()} tokens（缩减 ${pct}%）${reason ? ` · ${reason}` : ''}`;
+        ? errMsg
+          ? `上下文压缩失败 · ${errMsg}`
+          : '上下文压缩失败'
+        : cleanReason
+          ? `上下文已压缩 · ${cleanReason}`
+          : '上下文已压缩';
       const notice: FeedBlock = {
         kind: 'system',
         id: nextId('compact'),
-        level: isFailed ? 'warning' : 'info',
-        title: 'Compact',
+        level: isFailed ? 'warning' : 'muted',
         text: detail,
         timestamp: now,
       };
@@ -998,21 +1021,8 @@ export function reduceSessionEvent(
     }
 
     case 'compact:micro': {
-      const {
-        clearedCount,
-        estimatedSavedTokens,
-        estimatedTokenAfter,
-        skippedFullCompact,
-      } = event.data;
-      const text = `微压缩清理了 ${clearedCount} 条历史工具结果，预计节省 ${estimatedSavedTokens.toLocaleString()} tokens（当前约 ${estimatedTokenAfter.toLocaleString()} tokens）${skippedFullCompact ? '，已跳过全量压缩' : ''}`;
-      const notice: FeedBlock = {
-        kind: 'system',
-        id: nextId('mcompact'),
-        level: 'info',
-        title: 'Micro Compact',
-        text,
-        timestamp: now,
-      };
+      // Micro-compact runs frequently in the background; update usage silently without cluttering the feed
+      const { estimatedTokenAfter } = event.data;
       const nextUsage =
         prev.usage && estimatedTokenAfter > 0
           ? { ...prev.usage, useTokens: estimatedTokenAfter }
@@ -1020,7 +1030,6 @@ export function reduceSessionEvent(
       return {
         ...prev,
         usage: nextUsage,
-        committedBlocks: [...prev.committedBlocks, notice],
       };
     }
 
@@ -1058,26 +1067,10 @@ export function reduceSessionEvent(
         }
         return true;
       });
-      if (event.data.answers === null) {
-        return {
-          ...prev,
-          pendingQueue: queue,
-          pendingInteraction: queue[0] ?? null,
-        };
-      }
-      const notice: FeedBlock = {
-        kind: 'system',
-        id: nextId('pick-res'),
-        level: 'info',
-        title: 'Form',
-        text: `已提交表单：\n${event.data.answers}`,
-        timestamp: now,
-      };
       return {
         ...prev,
         pendingQueue: queue,
         pendingInteraction: queue[0] ?? null,
-        committedBlocks: [...prev.committedBlocks, notice],
       };
     }
 
@@ -1115,37 +1108,38 @@ export function reduceSessionEvent(
         }
         return true;
       });
-      const defaultLabel =
+      // When clearing context to implement, `plan:implement` follows immediately; avoid duplicate notices
+      const nextCommitted =
         event.data.selected === 'clearContextAndStart'
-          ? '清理上下文并开始代码编辑'
-          : '开始代码编辑';
-      const notice: FeedBlock = {
-        kind: 'system',
-        id: nextId('plan-res'),
-        level: 'info',
-        title: 'Plan',
-        text: `已退出 Plan 模式：${event.data.label || defaultLabel}`,
-        timestamp: now,
-      };
+          ? prev.committedBlocks
+          : [
+              ...prev.committedBlocks,
+              {
+                kind: 'system' as const,
+                id: nextId('plan-res'),
+                level: 'muted' as const,
+                text: `已退出 Plan 模式 · ${event.data.label || '开始代码编辑'}`,
+                timestamp: now,
+              },
+            ];
       return {
         ...prev,
         agentMode: 'Agent',
         pendingQueue: queue,
         pendingInteraction: queue[0] ?? null,
-        committedBlocks: [...prev.committedBlocks, notice],
+        committedBlocks: nextCommitted,
       };
     }
 
     case 'plan:implement': {
-      const planPath = event.data.planFilePath || '';
+      const planPath = (event.data.planFilePath || '').trim();
       const notice: FeedBlock = {
         kind: 'system',
         id: nextId('plan-impl'),
-        level: 'info',
-        title: 'Plan Implement',
+        level: 'muted',
         text: planPath
-          ? `已清理上下文，正在按计划实施（${planPath}）…`
-          : '已清理上下文，正在按计划实施…',
+          ? `已按计划开始实施 · ${planPath}`
+          : '已按计划开始实施',
         timestamp: now,
       };
       return {
@@ -1156,13 +1150,14 @@ export function reduceSessionEvent(
     }
 
     case 'hook:notice': {
-      const level =
-        event.data.kind === 'blocked'
-          ? 'error'
-          : event.data.kind === 'warning'
-            ? 'warning'
-            : 'info';
-      const title = event.data.hookEvent ? `Hook [${event.data.hookEvent}]` : 'Hook';
+      // Silence routine/info hook notices; keep only blocked (error) and warning notices
+      if (event.data.kind !== 'blocked' && event.data.kind !== 'warning') {
+        return prev;
+      }
+      const level = event.data.kind === 'blocked' ? 'error' : 'warning';
+      const title = event.data.hookEvent
+        ? `Hook · ${event.data.hookEvent}`
+        : 'Hook';
       const notice: FeedBlock = {
         kind: 'system',
         id: nextId('hook'),

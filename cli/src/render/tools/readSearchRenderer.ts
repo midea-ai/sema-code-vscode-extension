@@ -1,9 +1,18 @@
+import { t } from '../../i18n/index.js';
 import type { ToolBlock, ToolPermissionRequest } from '../../session/types.js';
+import { resolveLocalFileUrl } from '../fileLinks.js';
 import {
+  displayWidth,
   formatDisplayPath,
   truncateEnd,
   truncatePathKeepTail,
 } from '../terminalText.js';
+import {
+  TOOL_ICONS,
+  baseName,
+  formatErrorBody,
+  lastDirSegment,
+} from './helpers.js';
 import type {
   RenderBodyView,
   RenderContext,
@@ -51,6 +60,11 @@ function parseSearchTitle(title: string): {
   };
 }
 
+function withGlob(dir: string, glob: string): string {
+  if (!glob) return dir;
+  return dir ? `${dir} (${glob})` : `(${glob})`;
+}
+
 export const readToolRenderer: ToolRenderer = {
   id: 'read',
   priority: 10,
@@ -58,38 +72,39 @@ export const readToolRenderer: ToolRenderer = {
 
   renderHeader(block: ToolBlock, ctx: RenderContext): ToolHeaderView {
     const { filePath, rangeSuffix } = parseReadTitle(block.title || '');
-    const prettyPath = formatDisplayPath(filePath, ctx.workingDir);
-    const maxWidth = Math.max(
-      16,
-      ctx.terminalWidth - 18 - rangeSuffix.length,
-    );
+    const action =
+      block.status === 'error'
+        ? t(ctx.lang, 'tool.failed.read')
+        : block.status === 'denied'
+          ? t(ctx.lang, 'tool.permissionRefused')
+          : block.status === 'running'
+            ? t(ctx.lang, 'tool.reading')
+            : t(ctx.lang, 'tool.read');
+
+    const rawDisplay = ctx.expanded
+      ? formatDisplayPath(filePath, ctx.workingDir)
+      : baseName(filePath);
+    const overhead = 3 + displayWidth(action) + rangeSuffix.length;
+    const maxWidth = Math.max(12, ctx.terminalWidth - overhead);
+    const displayTarget = ctx.expanded
+      ? truncatePathKeepTail(rawDisplay, maxWidth)
+      : truncateEnd(rawDisplay, maxWidth);
+    const targetHref =
+      resolveLocalFileUrl(filePath, ctx.workingDir, () => true) ?? undefined;
+
     return {
-      action: 'Read',
-      target: `${truncatePathKeepTail(prettyPath, maxWidth)}${rangeSuffix}`,
+      icon: TOOL_ICONS.read,
+      action,
+      target: displayTarget ? `${displayTarget}${rangeSuffix}` : undefined,
+      targetHref,
     };
   },
 
-  renderBody(block: ToolBlock): RenderBodyView | null {
+  renderBody(block: ToolBlock, ctx: RenderContext): RenderBodyView | null {
     if (block.status === 'error' || block.status === 'denied') {
-      const text =
-        typeof block.content === 'string'
-          ? block.content
-          : JSON.stringify(block.content);
-      return {
-        lines: text
-          .split(/\r?\n/)
-          .slice(0, 6)
-          .map((line) => ({
-            spans: [
-              {
-                text: line,
-                color: block.status === 'error' ? 'error' : 'warning',
-              },
-            ],
-          })),
-      };
+      return formatErrorBody(block.content, block.status, ctx);
     }
-    // Single-line ultra-compact read display in normal mode
+    // Single-line compact display in both collapsed & expanded states (matches VS Code ReadBlock)
     return null;
   },
 
@@ -98,12 +113,23 @@ export const readToolRenderer: ToolRenderer = {
     ctx: RenderContext,
   ): RenderBodyView {
     const prettyPath = formatDisplayPath(req.title, ctx.workingDir);
+    // Explicit permission target: always link/style the path even if it does
+    // not exist on disk yet (e.g. replayed or remote sessions).
+    const href = resolveLocalFileUrl(req.title, ctx.workingDir, () => true);
     return {
       lines: [
         {
+          wrap: 'wrap',
           spans: [
-            { text: 'Read file: ', color: 'muted' },
-            { text: prettyPath, color: 'accent', bold: true },
+            {
+              text: ctx.lang === 'en' ? 'Read file: ' : '读取文件：',
+              color: 'secondary',
+            },
+            {
+              text: prettyPath,
+              color: 'accent',
+              ...(href ? { href, underlineColor: 'subtle' as const } : {}),
+            },
           ],
         },
       ],
@@ -118,51 +144,67 @@ export const searchToolRenderer: ToolRenderer = {
     toolName === 'search_files' || toolName === 'search_content',
 
   renderHeader(block: ToolBlock, ctx: RenderContext): ToolHeaderView {
-    const action = block.toolName === 'search_files' ? 'Find' : 'Search';
+    const isFiles = block.toolName === 'search_files';
+    const action =
+      block.status === 'error'
+        ? t(ctx.lang, 'tool.failed.search')
+        : block.status === 'denied'
+          ? t(ctx.lang, 'tool.permissionRefused')
+          : block.status === 'running'
+            ? t(ctx.lang, isFiles ? 'tool.findingFiles' : 'tool.searching')
+            : t(ctx.lang, isFiles ? 'tool.foundFiles' : 'tool.searched');
+
     const parsed = parseSearchTitle(block.title || '');
-    const maxWidth = Math.max(20, ctx.terminalWidth - 20);
+    const overhead = 3 + displayWidth(action);
+    const availableWidth = Math.max(16, ctx.terminalWidth - overhead);
 
     if (!parsed) {
       return {
+        icon: TOOL_ICONS.search,
         action,
-        target: truncateEnd(block.title || '', maxWidth),
+        target: block.title ? truncateEnd(block.title, availableWidth) : undefined,
       };
     }
 
-    const parts: string[] = [`"${parsed.pattern}"`];
-    const cleanPath = parsed.path && parsed.path !== '.' ? parsed.path : '';
-    if (cleanPath) {
-      parts.push(`in ${formatDisplayPath(cleanPath, ctx.workingDir)}`);
-    }
-    if (parsed.glob) {
-      parts.push(`(${parsed.glob})`);
+    const quotedPattern =
+      ctx.lang === 'zh' ? `“${parsed.pattern}”` : `"${parsed.pattern}"`;
+    const rawDir = ctx.expanded
+      ? parsed.path && parsed.path !== '.'
+        ? formatDisplayPath(parsed.path, ctx.workingDir)
+        : ''
+      : lastDirSegment(parsed.path);
+    const dirWithGlob = withGlob(rawDir, parsed.glob);
+    const rawLocation = dirWithGlob
+      ? t(ctx.lang, 'tool.searchIn', { dir: dirWithGlob })
+      : '';
+
+    if (!rawLocation) {
+      return {
+        icon: TOOL_ICONS.search,
+        action,
+        target: truncateEnd(quotedPattern, availableWidth),
+      };
     }
 
+    // Reserve up to half width for location suffix (matching VS Code .tool-row-location max-width: 50%)
+    const maxLocationWidth = Math.max(10, Math.floor(availableWidth * 0.45));
+    const location = truncateEnd(rawLocation, maxLocationWidth);
+    const targetBudget = Math.max(
+      8,
+      availableWidth - displayWidth(location) - 1,
+    );
+
     return {
+      icon: TOOL_ICONS.search,
       action,
-      target: truncateEnd(parts.join(' '), maxWidth),
+      target: truncateEnd(quotedPattern, targetBudget),
+      suffix: location,
     };
   },
 
-  renderBody(block: ToolBlock): RenderBodyView | null {
+  renderBody(block: ToolBlock, ctx: RenderContext): RenderBodyView | null {
     if (block.status === 'error' || block.status === 'denied') {
-      const text =
-        typeof block.content === 'string'
-          ? block.content
-          : JSON.stringify(block.content);
-      return {
-        lines: text
-          .split(/\r?\n/)
-          .slice(0, 6)
-          .map((line) => ({
-            spans: [
-              {
-                text: line,
-                color: block.status === 'error' ? 'error' : 'warning',
-              },
-            ],
-          })),
-      };
+      return formatErrorBody(block.content, block.status, ctx);
     }
     return null;
   },

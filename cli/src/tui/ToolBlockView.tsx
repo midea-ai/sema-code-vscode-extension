@@ -1,23 +1,55 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Text } from 'ink';
 import type { ToolBlock } from '../session/types.js';
-import { resolveColor, type ThemeColor, type ThemePalette } from '../render/theme.js';
-import type { RenderContext, ToolRendererRegistry } from '../render/tools/types.js';
+import type { ExpandLevel } from '../render/expandHint.js';
+import { formatTerminalHyperlink } from '../render/fileLinks.js';
+import {
+  FEED_ICONS,
+  SPINNER_FRAMES,
+  TOOL_ICONS,
+} from '../render/icons.js';
+import { resolveColor, type ThemePalette } from '../render/theme.js';
+import type {
+  RenderBodyView,
+  RenderContext,
+  ToolHeaderView,
+  ToolRendererRegistry,
+} from '../render/tools/types.js';
 import { ToolBodyView } from './StyledLines.js';
 
-const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+let sharedSpinnerFrame = 0;
+let sharedSpinnerTimer: ReturnType<typeof setInterval> | null = null;
+const spinnerListeners = new Set<(frame: number) => void>();
+
+function subscribeSpinnerFrame(listener: (frame: number) => void): () => void {
+  spinnerListeners.add(listener);
+  if (!sharedSpinnerTimer) {
+    sharedSpinnerTimer = setInterval(() => {
+      sharedSpinnerFrame = (sharedSpinnerFrame + 1) % SPINNER_FRAMES.tool.length;
+      for (const fn of spinnerListeners) {
+        fn(sharedSpinnerFrame);
+      }
+    }, 80);
+  }
+  return () => {
+    spinnerListeners.delete(listener);
+    if (spinnerListeners.size === 0 && sharedSpinnerTimer) {
+      clearInterval(sharedSpinnerTimer);
+      sharedSpinnerTimer = null;
+      sharedSpinnerFrame = 0;
+    }
+  };
+}
 
 export const SpinnerGlyph: React.FC<{ readonly color?: string }> = ({ color }) => {
-  const [frame, setFrame] = useState(0);
+  const [frame, setFrame] = useState(sharedSpinnerFrame);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setFrame((prev) => (prev + 1) % SPINNER_FRAMES.length);
-    }, 80);
-    return () => clearInterval(timer);
+    setFrame(sharedSpinnerFrame);
+    return subscribeSpinnerFrame(setFrame);
   }, []);
 
-  return <Text color={color}>{SPINNER_FRAMES[frame]}</Text>;
+  return <Text color={color}>{SPINNER_FRAMES.tool[frame]}</Text>;
 };
 
 interface ToolBlockViewProps {
@@ -28,6 +60,16 @@ interface ToolBlockViewProps {
   readonly theme: ThemePalette;
   readonly lang: 'zh' | 'en';
   readonly expanded?: boolean;
+  readonly expandLevel?: ExpandLevel;
+  readonly hasToolGroups?: boolean;
+  readonly hideBody?: boolean;
+  readonly marginTop?: number;
+  readonly precomputed?: {
+    readonly header: ToolHeaderView;
+    readonly body: RenderBodyView | null;
+  };
+  readonly isLast?: boolean;
+  readonly inLastTurn?: boolean;
 }
 
 export const ToolBlockView: React.FC<ToolBlockViewProps> = ({
@@ -38,72 +80,110 @@ export const ToolBlockView: React.FC<ToolBlockViewProps> = ({
   theme,
   lang,
   expanded = false,
+  expandLevel,
+  hasToolGroups,
+  hideBody = false,
+  marginTop = 0,
+  precomputed,
+  isLast = false,
+  inLastTurn = true,
 }) => {
-  const renderer = registry.resolve(block.toolName);
-  const ctx: RenderContext = {
-    terminalWidth,
-    workingDir,
-    expanded,
-    theme,
-    lang,
-  };
+  const renderer = precomputed ? null : registry.resolve(block.toolName);
+  const ctx: RenderContext | null = precomputed
+    ? null
+    : {
+        terminalWidth,
+        workingDir,
+        expanded,
+        expandLevel,
+        hasToolGroups,
+        isLast,
+        inLastTurn,
+        theme,
+        lang,
+      };
 
-  const header = renderer.renderHeader(block, ctx);
-  const body = renderer.renderBody ? renderer.renderBody(block, ctx) : null;
+  const header = precomputed
+    ? precomputed.header
+    : renderer!.renderHeader(block, ctx!);
+  const body = precomputed
+    ? hideBody
+      ? null
+      : precomputed.body
+    : !hideBody && renderer!.renderBody
+      ? renderer!.renderBody(block, ctx!)
+      : null;
+  const hasBody = Boolean(body && body.lines.length > 0);
 
+  const secondaryColor = resolveColor(theme, 'secondary');
+  const subtleColor = resolveColor(theme, 'subtle');
   let glyphNode: React.ReactNode;
-  let actionTone: ThemeColor | undefined = header.tone;
 
   if (block.status === 'running') {
     glyphNode = <SpinnerGlyph color={resolveColor(theme, 'accent')} />;
   } else if (block.status === 'error') {
-    glyphNode = <Text color={resolveColor(theme, 'error')}>✗</Text>;
-    actionTone = 'error';
-  } else if (block.status === 'denied' || block.status === 'interrupted') {
-    glyphNode = <Text color={resolveColor(theme, 'warning')}>⊘</Text>;
-    actionTone = 'warning';
+    // Matches VS Code ToolErrorRow: only the error icon is red; verb stays muted, target secondary
+    glyphNode = <Text color={resolveColor(theme, 'error')}>{TOOL_ICONS.error}</Text>;
+  } else if (block.status === 'denied') {
+    glyphNode = (
+      <Text color={resolveColor(theme, 'warning')}>{TOOL_ICONS.denied}</Text>
+    );
+  } else if (block.status === 'interrupted') {
+    // Matches VS Code: sub_agent shows error icon; other tools keep normal icon & neutral colors
+    glyphNode =
+      block.toolName === 'sub_agent' ? (
+        <Text color={resolveColor(theme, 'error')}>{TOOL_ICONS.error}</Text>
+      ) : (
+        <Text color={subtleColor}>{header.icon ?? FEED_ICONS.fallbackDot}</Text>
+      );
+  } else if (header.iconTone) {
+    glyphNode = (
+      <Text color={resolveColor(theme, header.iconTone)}>
+        {header.icon ?? FEED_ICONS.fallbackDot}
+      </Text>
+    );
   } else {
-    glyphNode = <Text color={resolveColor(theme, 'success')}>●</Text>;
+    glyphNode = <Text color={subtleColor}>{header.icon ?? FEED_ICONS.fallbackDot}</Text>;
   }
 
-  const displayAction =
-    block.status === 'error'
-      ? `Error · ${header.action}`
-      : block.status === 'denied'
-        ? `Denied · ${header.action}`
-        : block.status === 'interrupted'
-          ? `Interrupted · ${header.action}`
-          : header.action;
+  // 4-tier neutral hierarchy:
+  // primary (assistant body) > secondary (tool target) > muted (tool verb & body) > subtle (icon/suffix)
+  const actionColor = resolveColor(theme, header.tone ?? 'muted');
+  const targetColor = secondaryColor;
+  const renderedTarget = header.target
+    ? formatTerminalHyperlink(header.target, header.targetHref, subtleColor)
+    : null;
 
   return (
-    <Box flexDirection="column" marginBottom={0}>
+    <Box flexDirection="column" marginTop={marginTop}>
       <Text wrap="truncate-end">
         {glyphNode}
         <Text> </Text>
-        <Text color={resolveColor(theme, actionTone)} bold>
-          {displayAction}
-        </Text>
-        {header.target ? (
+        <Text color={actionColor}>{header.action}</Text>
+        {renderedTarget ? (
           <>
-            <Text color={resolveColor(theme, 'muted')}>(</Text>
-            <Text color={resolveColor(theme, 'secondary')}>{header.target}</Text>
-            <Text color={resolveColor(theme, 'muted')}>)</Text>
+            <Text> </Text>
+            <Text color={targetColor}>{renderedTarget}</Text>
           </>
         ) : null}
+        {header.suffix ? (
+          <Text color={subtleColor}>
+            {' '}
+            {header.suffix}
+          </Text>
+        ) : null}
         {header.badges?.map((badge, idx) => (
-          <Text key={idx} color={resolveColor(theme, badge.tone ?? 'muted')}>
-            {'  '}
+          <Text
+            key={idx}
+            color={resolveColor(theme, badge.tone ?? 'muted')}
+          >
+            {idx === 0 ? '  ' : ' '}
             {badge.text}
           </Text>
         ))}
-        {block.autoApproved ? (
-          <Text color={resolveColor(theme, 'muted')} dimColor>
-            {'  [auto]'}
-          </Text>
-        ) : null}
       </Text>
-      {body && body.lines.length > 0 ? (
-        <ToolBodyView body={body} theme={theme} />
+      {hasBody && body ? (
+        <ToolBodyView body={body} theme={theme} indent="  " />
       ) : null}
     </Box>
   );

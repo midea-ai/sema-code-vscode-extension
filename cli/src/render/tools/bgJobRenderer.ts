@@ -1,10 +1,13 @@
+import { t } from '../../i18n/index.js';
 import type { ToolBlock, ToolPermissionRequest } from '../../session/types.js';
 import { formatExpandHintSuffix } from '../expandHint.js';
 import {
   collapseToSingleLine,
+  displayWidth,
   processTerminalOutput,
   truncateEnd,
 } from '../terminalText.js';
+import { TOOL_ICONS, formatErrorBody } from './helpers.js';
 import type {
   RenderBodyLine,
   RenderBodyView,
@@ -13,11 +16,10 @@ import type {
   ToolRenderer,
 } from './types.js';
 
-const COLLAPSED_TAIL_LINES = 4;
-const EXPANDED_TAIL_LINES = 120;
-const ERROR_MAX_LINES = 8;
+const COLLAPSED_TAIL_LINES = 2;
+const EXPANDED_TAIL_LINES = 100;
 
-const BG_JOB_TOOLS = new Set(['peek_bg_job', 'stop_bg_job']);
+const BG_JOB_TOOLS = new Set(['peek_bg_job', 'stop_bg_job', 'bg_task_end']);
 
 export const bgJobToolRenderer: ToolRenderer = {
   id: 'bg-job',
@@ -25,16 +27,48 @@ export const bgJobToolRenderer: ToolRenderer = {
   match: (toolName) => BG_JOB_TOOLS.has(toolName),
 
   renderHeader(block: ToolBlock, ctx: RenderContext): ToolHeaderView {
-    const action = block.toolName === 'stop_bg_job' ? 'StopJob' : 'BgJob';
+    const isTaskEnd = block.toolName === 'bg_task_end';
+    const isStop = block.toolName === 'stop_bg_job';
+    const action = isTaskEnd
+      ? block.status === 'error'
+        ? t(ctx.lang, 'tool.failed.jobEnd')
+        : block.status === 'interrupted'
+          ? t(ctx.lang, 'tool.jobKilled')
+          : t(ctx.lang, 'tool.jobCompleted')
+      : block.status === 'error'
+        ? t(ctx.lang, isStop ? 'tool.failed.jobStop' : 'tool.failed.jobPeek')
+        : block.status === 'denied'
+          ? t(ctx.lang, 'tool.permissionRefused')
+          : isStop
+            ? t(ctx.lang, 'tool.jobStop')
+            : block.status === 'running'
+              ? t(ctx.lang, 'tool.jobPeeking')
+              : block.status === 'interrupted'
+                ? t(ctx.lang, 'tool.jobPeekInterrupted')
+                : t(ctx.lang, 'tool.jobPeek');
+
     const rawTarget = collapseToSingleLine(block.summary || block.title || '');
-    const maxWidth = Math.max(20, ctx.terminalWidth - 22);
+    const overhead = 3 + displayWidth(action);
+    const maxWidth = Math.max(16, ctx.terminalWidth - overhead);
+
     return {
+      icon: TOOL_ICONS.job,
       action,
-      target: truncateEnd(rawTarget, maxWidth),
+      target: rawTarget ? truncateEnd(rawTarget, maxWidth) : undefined,
     };
   },
 
   renderBody(block: ToolBlock, ctx: RenderContext): RenderBodyView | null {
+    if (block.status === 'error' || block.status === 'denied') {
+      return formatErrorBody(block.content, block.status, ctx);
+    }
+
+    // Matches VS Code BackgroundJobBlock / PubBlock: only running / isLast / expanded shows body
+    const isLast = ctx.isLast ?? false;
+    if (block.status !== 'running' && !ctx.expanded && !isLast) {
+      return null;
+    }
+
     const raw =
       typeof block.content === 'string'
         ? block.content
@@ -51,11 +85,11 @@ export const bgJobToolRenderer: ToolRenderer = {
         return {
           lines: [
             {
+              wrap: 'truncate-end',
               spans: [
                 {
                   text: ctx.lang === 'en' ? 'Checking job…' : '获取后台任务输出…',
-                  color: 'muted',
-                  dim: true,
+                  color: 'subtle',
                 },
               ],
             },
@@ -65,32 +99,23 @@ export const bgJobToolRenderer: ToolRenderer = {
       return null;
     }
 
-    const limit =
-      block.status === 'error'
-        ? ctx.expanded
-          ? EXPANDED_TAIL_LINES
-          : ERROR_MAX_LINES
-        : ctx.expanded
-          ? EXPANDED_TAIL_LINES
-          : COLLAPSED_TAIL_LINES;
-
+    const limit = ctx.expanded ? EXPANDED_TAIL_LINES : COLLAPSED_TAIL_LINES;
     const totalLines = processed.length;
     const visible =
       totalLines > limit ? processed.slice(totalLines - limit) : processed;
     const omitted = totalLines > limit ? totalLines - limit : 0;
-    const maxLineWidth = Math.max(20, ctx.terminalWidth - 8);
-    const color =
-      block.status === 'error'
-        ? 'error'
-        : block.status === 'denied' || block.status === 'interrupted'
-          ? 'warning'
-          : 'muted';
+    const maxLineWidth = Math.max(20, ctx.terminalWidth - 4);
+    const color = 'muted';
 
     const lines: RenderBodyLine[] = visible.map((line) => ({
-      spans: [{ text: truncateEnd(line, maxLineWidth), color }],
+      wrap: ctx.expanded ? 'wrap' : 'truncate-end',
+      spans: [
+        {
+          text: ctx.expanded ? line : truncateEnd(line, maxLineWidth),
+          color,
+        },
+      ],
     }));
-
-    const expandHint = formatExpandHintSuffix(ctx.expanded);
 
     return {
       lines,
@@ -100,10 +125,7 @@ export const bgJobToolRenderer: ToolRenderer = {
         ? {
             truncationHint: {
               position: 'top' as const,
-              text:
-                ctx.lang === 'en'
-                  ? `… ${omitted} lines omitted${expandHint}`
-                  : `… 已省略 ${omitted} 行${expandHint}`,
+              text: `${t(ctx.lang, 'tool.omittedLines', { count: omitted })}${formatExpandHintSuffix(ctx.expanded, ctx)}`,
             },
           }
         : {}),
@@ -114,11 +136,19 @@ export const bgJobToolRenderer: ToolRenderer = {
     req: ToolPermissionRequest,
     ctx: RenderContext,
   ): RenderBodyView {
-    const label = req.toolName === 'stop_bg_job' ? 'Stop job: ' : 'Peek job: ';
+    const label =
+      req.toolName === 'stop_bg_job'
+        ? ctx.lang === 'en'
+          ? 'Stop job: '
+          : '停止后台任务：'
+        : ctx.lang === 'en'
+          ? 'Peek job: '
+          : '查看后台任务：';
     const maxWidth = Math.max(20, ctx.terminalWidth - 14);
     return {
       lines: [
         {
+          wrap: 'wrap',
           spans: [
             { text: label, color: 'muted' },
             {

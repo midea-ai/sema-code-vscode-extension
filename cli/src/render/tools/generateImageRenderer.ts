@@ -1,14 +1,16 @@
+import { t } from '../../i18n/index.js';
 import type { ToolBlock } from '../../session/types.js';
-import { formatDisplayPath, truncatePathKeepTail } from '../terminalText.js';
+import { resolveLocalFileUrl } from '../fileLinks.js';
 import {
   extractGeneratedImages,
   formatImageDimensions,
 } from '../imageArtifacts.js';
+import { formatDisplayPath, truncatePathKeepTail } from '../terminalText.js';
+import { TOOL_ICONS, formatErrorBody } from './helpers.js';
 import type {
   RenderBodyLine,
   RenderBodyView,
   RenderContext,
-  ToolBadge,
   ToolHeaderView,
   ToolRenderer,
 } from './types.js';
@@ -20,89 +22,74 @@ export const generateImageToolRenderer: ToolRenderer = {
 
   renderHeader(block: ToolBlock, ctx: RenderContext): ToolHeaderView {
     const images = extractGeneratedImages(block.content);
-    const isEn = ctx.lang === 'en';
+
+    if (block.status === 'error') {
+      return {
+        icon: TOOL_ICONS.image,
+        action: t(ctx.lang, 'tool.failed.call', { name: 'GenerateImage' }),
+      };
+    }
+
+    if (block.status === 'denied') {
+      return {
+        icon: TOOL_ICONS.image,
+        action: t(ctx.lang, 'tool.permissionRefused'),
+      };
+    }
 
     if (block.status === 'running') {
       return {
-        action: isEn ? 'Generating image' : '正在生成图片',
-        target: block.title || undefined,
+        icon: TOOL_ICONS.image,
+        action: t(ctx.lang, 'tool.imageGenerating'),
       };
     }
 
     if (block.status === 'interrupted') {
       return {
-        action: isEn ? 'Image generation interrupted' : '图片生成已中断',
-        tone: 'warning',
+        icon: TOOL_ICONS.image,
+        action: t(ctx.lang, 'tool.imageInterrupted'),
       };
     }
 
-    const action = isEn
-      ? images.length > 1
-        ? `Generated ${images.length} images`
-        : 'Generated image'
-      : images.length > 1
-        ? `已生成 ${images.length} 张图片`
-        : '已生成图片';
-
-    const badges: ToolBadge[] = [];
-    if (images.length === 1) {
-      const dim = formatImageDimensions(images[0]);
-      if (dim) badges.push({ text: dim, tone: 'accent' });
-    } else if (images.length > 1) {
-      badges.push({ text: `${images.length}`, tone: 'accent' });
-    }
+    // Matches VS Code GeneratedImageBlock: status & image count only, no prompt/filename clutter
+    const action =
+      images.length > 1
+        ? t(ctx.lang, 'tool.imageGeneratedN', { n: images.length })
+        : t(ctx.lang, 'tool.imageGenerated');
 
     return {
+      icon: TOOL_ICONS.image,
       action,
-      target:
-        images.length === 1
-          ? truncatePathKeepTail(
-              formatDisplayPath(images[0].filePath, ctx.workingDir),
-              Math.max(20, ctx.terminalWidth - 32),
-            )
-          : undefined,
-      badges: badges.length > 0 ? badges : undefined,
     };
   },
 
   renderBody(block: ToolBlock, ctx: RenderContext): RenderBodyView | null {
     if (block.status === 'error' || block.status === 'denied') {
-      const text =
-        typeof block.content === 'string'
-          ? block.content
-          : JSON.stringify(block.content);
-      return {
-        lines: text
-          .split(/\r?\n/)
-          .slice(0, 6)
-          .map((line) => ({
-            spans: [
-              {
-                text: line,
-                color: block.status === 'error' ? 'error' : 'warning',
-              },
-            ],
-          })),
-      };
+      return formatErrorBody(block.content, block.status, ctx);
     }
 
     if (block.status === 'running') {
       return {
         lines: [
           {
+            wrap: 'truncate-end',
             spans: [
               {
                 text:
                   ctx.lang === 'en'
                     ? 'Waiting for image model output…'
                     : '等待文生图模型返回结果…',
-                color: 'muted',
-                dim: true,
+                color: 'subtle',
               },
             ],
           },
         ],
       };
+    }
+
+    // Matches VS Code GeneratedImageBlock: collapses to single line after completion unless expanded
+    if (!ctx.expanded) {
+      return null;
     }
 
     const images = extractGeneratedImages(block.content);
@@ -111,34 +98,39 @@ export const generateImageToolRenderer: ToolRenderer = {
     const maxPathWidth = Math.max(24, ctx.terminalWidth - 18);
     const lines: RenderBodyLine[] = images.map((img, idx) => {
       const display = formatDisplayPath(img.filePath, ctx.workingDir);
+      const href =
+        resolveLocalFileUrl(img.filePath, ctx.workingDir, () => true) ??
+        undefined;
       const dim = formatImageDimensions(img);
       const meta = [dim, img.mimeType].filter(Boolean).join(' · ');
       return {
+        wrap: 'truncate-end',
         spans: [
-          {
-            text: images.length > 1 ? `[${idx + 1}] ` : '🖼 ',
-            color: 'accent',
-          },
+          ...(images.length > 1
+            ? [{ text: `[${idx + 1}] `, color: 'subtle' as const }]
+            : []),
           {
             text: truncatePathKeepTail(display, maxPathWidth),
             color: 'secondary',
+            href,
+            underlineColor: href ? 'subtle' : undefined,
           },
           ...(meta
-            ? [{ text: ` (${meta})`, color: 'muted' as const, dim: true }]
+            ? [{ text: ` (${meta})`, color: 'subtle' as const }]
             : []),
         ],
       };
     });
 
     lines.push({
+      wrap: 'truncate-end',
       spans: [
         {
           text:
             ctx.lang === 'en'
               ? 'Tip: run /open to preview the latest image in your system viewer'
               : '提示：输入 /open 用系统预览打开最近产物',
-          color: 'muted',
-          dim: true,
+          color: 'subtle',
         },
       ],
     });

@@ -4,6 +4,7 @@ import type {
   ToolFeedBlock,
 } from '../session/types.js';
 import { isDiffContent } from './diff.js';
+import { displayWidth, truncateEnd } from './terminalText.js';
 import { extractGeneratedImages } from './imageArtifacts.js';
 import { parseMcpToolName } from './tools/mcpRenderer.js';
 
@@ -47,20 +48,15 @@ const EXPLORE_TOOL_NAMES = new Set([
 ]);
 
 export const FETCH_TOOL_NAMES = new Set(['fetch_url']);
-export const JOB_TOOL_NAMES = new Set(['peek_bg_job', 'stop_bg_job']);
+export const JOB_TOOL_NAMES = new Set([
+  'peek_bg_job',
+  'stop_bg_job',
+  'bg_task_end',
+]);
 export const CRON_TOOL_NAMES = new Set([
   'create_cron',
   'delete_cron',
   'list_crons',
-]);
-
-const PUB_GROUPABLE_TOOL_NAMES = new Set([
-  ...FETCH_TOOL_NAMES,
-  ...JOB_TOOL_NAMES,
-  ...CRON_TOOL_NAMES,
-  'skill',
-  'pick_option',
-  'ask_form',
 ]);
 
 const POSIX_TEMP_PATH_RE = /^(?:\/private)?\/(?:tmp|var\/tmp|var\/folders)\//;
@@ -167,27 +163,23 @@ export function getMcpServerFromBlock(block: FeedBlock): string | null {
 }
 
 /**
- * Whether a block can be folded into a mixed tool group (matching VSCode's
- * `isGroupableToolMessage`). Sub-agents, notebook edits, visible text, and
- * latest-turn project file edits act as group boundaries.
+ * Whether a block can be folded into a mixed tool group.
+ * Sub-agents and latest-turn project file edits (`write_file` / `patch_file`
+ * with diff content) act as group boundaries; all other tools — including
+ * `edit_notebook` and any unknown/custom tools — are always groupable.
  */
 export function isGroupableToolBlock(block: FeedBlock): boolean {
   if (block.kind !== 'tool') return false;
   if (isToolFailureStatus(block) || isFoldedEditToolBlock(block)) {
     return true;
   }
-  if (isGenImageToolBlock(block)) {
-    return true;
+  if (block.tool.toolName === 'sub_agent') {
+    return false;
   }
-  if (getMcpServerFromBlock(block)) {
-    return true;
+  if (isProjectFileEditToolBlock(block)) {
+    return false;
   }
-  const { toolName } = block.tool;
-  return (
-    EXPLORE_TOOL_NAMES.has(toolName) ||
-    PUB_GROUPABLE_TOOL_NAMES.has(toolName) ||
-    toolName === 'run_shell'
-  );
+  return true;
 }
 
 function hasVisibleAssistantText(block: AssistantMessageBlock): boolean {
@@ -386,6 +378,16 @@ export function splitSettledCommittedBlocks(
     break;
   }
 
+  // Keep a trailing `user` block in `trailingOpen` while processing so an
+  // immediately-following `file:reference` event can attach with no blank line
+  // before the user bubble is frozen into Ink `<Static>`.
+  if (
+    splitIdx === committedBlocks.length &&
+    committedBlocks[splitIdx - 1]?.kind === 'user'
+  ) {
+    splitIdx -= 1;
+  }
+
   if (splitIdx === committedBlocks.length) {
     return { settled: committedBlocks, trailingOpen: [] };
   }
@@ -409,7 +411,8 @@ export type GroupCategoryKind =
   | 'ask'
   | 'memory'
   | 'cron'
-  | 'job';
+  | 'job'
+  | 'other';
 
 export interface GroupCategory {
   readonly key: string;
@@ -430,6 +433,7 @@ const GROUP_KIND_PRIORITY: readonly GroupCategoryKind[] = [
   'memory',
   'cron',
   'job',
+  'other',
 ];
 
 function kindRank(kind: GroupCategoryKind): number {
@@ -445,16 +449,23 @@ function getCategoryKind(block: ToolFeedBlock): GroupCategoryKind {
   if (isAskToolBlock(block)) return 'ask';
   if (isSkillToolBlock(block)) return 'skill';
   if (isMemoryEditToolBlock(block)) return 'memory';
-  if (isGroupedFileEditToolBlock(block) || isProjectFileEditToolBlock(block)) {
+  const { toolName } = block.tool;
+  if (
+    toolName === 'edit_notebook' ||
+    toolName === 'write_file' ||
+    toolName === 'patch_file' ||
+    isGroupedFileEditToolBlock(block) ||
+    isProjectFileEditToolBlock(block)
+  ) {
     return 'edit';
   }
   if (isGenImageToolBlock(block)) return 'image';
   if (isShellRunToolBlock(block)) return 'ran';
-  const { toolName } = block.tool;
+  if (EXPLORE_TOOL_NAMES.has(toolName)) return 'explore';
   if (FETCH_TOOL_NAMES.has(toolName)) return 'fetch';
   if (JOB_TOOL_NAMES.has(toolName)) return 'job';
   if (CRON_TOOL_NAMES.has(toolName)) return 'cron';
-  return 'explore';
+  return 'other';
 }
 
 export function getGroupCategories(
@@ -474,7 +485,11 @@ export function getGroupCategories(
 
     let weight = kind === 'image' ? getGenImageWeight(block) : 1;
     if (kind === 'edit') {
-      const filePath = (block.tool.title || '').trim();
+      const rawTitle = (block.tool.title || '').trim();
+      const filePath =
+        block.tool.toolName === 'edit_notebook'
+          ? rawTitle.replace(/\s+cell:\d+$/i, '').trim()
+          : rawTitle;
       weight = editedFiles.has(filePath) ? 0 : 1;
       editedFiles.add(filePath);
     }
@@ -520,6 +535,8 @@ function formatCategoryText(category: GroupCategory, lang: 'zh' | 'en'): string 
         return count === 1 ? 'Managed 1 cron' : `Managed ${count} crons`;
       case 'job':
         return count === 1 ? 'Managed 1 job' : `Managed ${count} jobs`;
+      case 'other':
+        return count === 1 ? 'Called 1 tool' : `Called ${count} tools`;
     }
   }
 
@@ -546,19 +563,75 @@ function formatCategoryText(category: GroupCategory, lang: 'zh' | 'en'): string 
       return `管理 ${count} 次定时任务`;
     case 'job':
       return `管理 ${count} 次后台任务`;
+    case 'other':
+      return `调用 ${count} 个工具`;
   }
+}
+
+export function formatToolGroupSummaryParts(
+  blocks: readonly ToolFeedBlock[],
+  lang: 'zh' | 'en',
+): string[] {
+  const categories = getGroupCategories(blocks);
+  if (categories.length === 0) {
+    return [lang === 'en' ? 'Called tools' : '调用工具'];
+  }
+  return categories.map((c) => formatCategoryText(c, lang));
 }
 
 export function formatToolGroupSummary(
   blocks: readonly ToolFeedBlock[],
   lang: 'zh' | 'en',
 ): string {
-  const categories = getGroupCategories(blocks);
-  if (categories.length === 0) {
-    return lang === 'en' ? 'Called tools' : '调用工具';
-  }
   const sep = lang === 'en' ? ', ' : '、';
-  return categories.map((c) => formatCategoryText(c, lang)).join(sep);
+  return formatToolGroupSummaryParts(blocks, lang).join(sep);
+}
+
+/**
+ * Truncates a tool-group summary at whole category boundaries so narrow
+ * terminals never clip mid-word or leave a dangling separator (`、…`).
+ * When `totalSteps` is provided and fits, appends the total tool-call count
+ * (e.g. ` 等共 18 步` / `, 18 steps total`) so truncated long groups still
+ * convey overall scale. Falls back to `…` or character truncation on very
+ * narrow widths.
+ */
+export function formatTruncatedGroupSummary(
+  parts: readonly string[],
+  maxWidth: number,
+  lang: 'zh' | 'en',
+  totalSteps?: number,
+): string {
+  if (parts.length === 0) return '';
+  const sep = lang === 'en' ? ', ' : '、';
+  const full = parts.join(sep);
+  if (displayWidth(full) <= maxWidth) {
+    return full;
+  }
+
+  if (totalSteps !== undefined && totalSteps > 0) {
+    const totalSuffix =
+      lang === 'en'
+        ? totalSteps === 1
+          ? ', 1 step total'
+          : `, ${totalSteps} steps total`
+        : ` 等共 ${totalSteps} 步`;
+    for (let count = parts.length - 1; count >= 1; count--) {
+      const candidate = `${parts.slice(0, count).join(sep)}${totalSuffix}`;
+      if (displayWidth(candidate) <= maxWidth) {
+        return candidate;
+      }
+    }
+  }
+
+  for (let count = parts.length - 1; count >= 1; count--) {
+    const candidate = `${parts.slice(0, count).join(sep)}…`;
+    if (displayWidth(candidate) <= maxWidth) {
+      return candidate;
+    }
+  }
+
+  const truncated = truncateEnd(parts[0], maxWidth);
+  return truncated !== parts[0] ? truncated.replace(/\s+…$/, '…') : truncated;
 }
 
 export function formatMcpRunSummary(

@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.js';
 import type { ToolBlock, ToolPermissionRequest } from '../../session/types.js';
 import {
   countDiffChanges,
@@ -6,7 +7,13 @@ import {
   stringToDiffContent,
   type DiffContent,
 } from '../diff.js';
-import { formatDisplayPath, truncatePathKeepTail } from '../terminalText.js';
+import { resolveLocalFileUrl } from '../fileLinks.js';
+import {
+  displayWidth,
+  formatDisplayPath,
+  truncatePathKeepTail,
+} from '../terminalText.js';
+import { TOOL_ICONS, formatErrorBody } from './helpers.js';
 import type {
   RenderBodyView,
   RenderContext,
@@ -14,6 +21,9 @@ import type {
   ToolHeaderView,
   ToolRenderer,
 } from './types.js';
+
+const COLLAPSED_DIFF_LINES = 14;
+const EXPANDED_DIFF_LINES = 200;
 
 function parseNotebookTitle(
   title: string,
@@ -60,50 +70,61 @@ export const notebookEditToolRenderer: ToolRenderer = {
   match: (toolName) => toolName === 'edit_notebook',
 
   renderHeader(block: ToolBlock, ctx: RenderContext): ToolHeaderView {
+    const action =
+      block.status === 'error'
+        ? t(ctx.lang, 'tool.failed.edit')
+        : block.status === 'denied'
+          ? t(ctx.lang, 'tool.permissionRefused')
+          : block.status === 'running'
+            ? t(ctx.lang, 'tool.editing')
+            : t(ctx.lang, 'tool.edited');
+
     const { filePath, cellNum } = parseNotebookTitle(block.title, block.summary);
     const prettyPath = formatDisplayPath(filePath, ctx.workingDir);
-    const cellSuffix = cellNum !== undefined ? ` cell:${cellNum}` : '';
-    const maxWidth = Math.max(18, ctx.terminalWidth - 28 - cellSuffix.length);
-    const target = `${truncatePathKeepTail(prettyPath, maxWidth)}${cellSuffix}`;
+    const suffix = cellNum !== undefined ? `cell:${cellNum}` : 'cell:0';
     const diff = resolveNotebookDiff(block.content);
     const badges = buildDiffBadges(diff);
+    const badgesWidth = badges.reduce(
+      (sum, b) => sum + 2 + displayWidth(b.text),
+      0,
+    );
+    const overhead = 4 + displayWidth(action) + displayWidth(suffix) + badgesWidth;
+    const maxWidth = Math.max(14, ctx.terminalWidth - overhead);
+    const target = truncatePathKeepTail(prettyPath, maxWidth);
+    const targetHref =
+      resolveLocalFileUrl(filePath, ctx.workingDir, () => true) ?? undefined;
 
     return {
-      action: 'Notebook',
-      target,
+      icon: TOOL_ICONS.edit,
+      action,
+      target: target || undefined,
+      targetHref,
+      suffix: target ? suffix : undefined,
       badges: badges.length > 0 ? badges : undefined,
     };
   },
 
   renderBody(block: ToolBlock, ctx: RenderContext): RenderBodyView | null {
     if (block.status === 'error' || block.status === 'denied') {
-      const text =
-        typeof block.content === 'string'
-          ? block.content
-          : JSON.stringify(block.content);
-      return {
-        lines: text
-          .split(/\r?\n/)
-          .slice(0, ctx.expanded ? 60 : 8)
-          .map((line) => ({
-            spans: [
-              {
-                text: line,
-                color: block.status === 'error' ? 'error' : 'warning',
-              },
-            ],
-          })),
-      };
+      return formatErrorBody(block.content, block.status, ctx);
     }
 
     const diff = resolveNotebookDiff(block.content);
     if (!diff) return null;
 
+    const inLastTurn = ctx.inLastTurn ?? true;
+    if (!ctx.expanded && !inLastTurn) {
+      return null;
+    }
+
     return formatDiffBody(diff, {
-      maxLines: ctx.expanded ? 200 : 25,
+      maxLines: ctx.expanded ? EXPANDED_DIFF_LINES : COLLAPSED_DIFF_LINES,
       terminalWidth: ctx.terminalWidth,
       lang: ctx.lang,
       expanded: ctx.expanded,
+      expandLevel: ctx.expandLevel,
+      hasToolGroups: ctx.hasToolGroups,
+      language: 'python',
     });
   },
 
@@ -118,6 +139,7 @@ export const notebookEditToolRenderer: ToolRenderer = {
       terminalWidth: Math.max(40, ctx.terminalWidth - 4),
       lang: ctx.lang,
       expanded: true,
+      language: 'python',
     });
   },
 };
