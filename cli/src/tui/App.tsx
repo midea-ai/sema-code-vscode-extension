@@ -1627,8 +1627,9 @@ export const App: React.FC<AppProps> = ({
 
       {/* Live region: streaming assistant output, running tools, active permission/panel */}
       <Box flexDirection="column">
-        {liveItems.map((item, idx) =>
-          item.kind === 'block' ? (
+        {liveItems.map((item, idx) => {
+          const nextItem = liveItems[idx + 1];
+          return item.kind === 'block' ? (
             <FeedBlockView
               key={item.id}
               block={item.block}
@@ -1645,8 +1646,8 @@ export const App: React.FC<AppProps> = ({
               inLastTurn={true}
               compactBottom={
                 item.block.kind === 'user' &&
-                liveItems[idx + 1]?.kind === 'block' &&
-                liveItems[idx + 1]?.block.kind === 'file_reference'
+                nextItem?.kind === 'block' &&
+                nextItem.block.kind === 'file_reference'
               }
             />
           ) : (
@@ -1663,8 +1664,8 @@ export const App: React.FC<AppProps> = ({
                 expandLevel={effectiveExpandLevel}
               />
             </Box>
-          ),
-        )}
+          );
+        })}
 
         {isSpinnerVisible && (
           <ProcessingSpinner
