@@ -91,7 +91,10 @@ import { PermissionPrompt } from './PermissionPrompt.js';
 import { PickOptionPrompt } from './PickOptionPrompt.js';
 import { PlanExitPrompt } from './PlanExitPrompt.js';
 import { PluginsPanel } from './PluginsPanel.js';
-import { ProcessingSpinner } from './ProcessingSpinner.js';
+import {
+  ProcessingSpinner,
+  getLiveThinkingSentence,
+} from './ProcessingSpinner.js';
 import { QuickChatPanel } from './QuickChatPanel.js';
 import { ResumePanel } from './ResumePanel.js';
 import { ReviewPanel } from './ReviewPanel.js';
@@ -113,7 +116,6 @@ import {
   type TextInputSubmitPayload,
 } from './TextInput.js';
 import { ThemePanel } from './ThemePanel.js';
-import { TodoPanel } from './TodoPanel.js';
 import { TurnsPanel } from './TurnsPanel.js';
 import { UsagePanel } from './UsagePanel.js';
 
@@ -314,6 +316,15 @@ export const App: React.FC<AppProps> = ({
   const [expandLevel, setExpandLevel] = useState<ExpandLevel>('collapsed');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [hasInputDraft, setHasInputDraft] = useState(false);
+  const [dismissedUsageKey, setDismissedUsageKey] = useState<string | null>(
+    null,
+  );
+  const usageKey =
+    snapshot.usage && snapshot.usage.maxTokens > 0
+      ? `${snapshot.usage.useTokens}/${snapshot.usage.maxTokens}`
+      : null;
+  const usageKeyRef = useRef<string | null>(usageKey);
+  usageKeyRef.current = usageKey;
   const [restoredDraft, setRestoredDraft] = useState<RestoredDraft | null>(null);
   const restoredDraftSeqRef = useRef(0);
   const [statusNotice, setStatusNotice] = useState<StatusBarNotice | null>(null);
@@ -400,6 +411,9 @@ export const App: React.FC<AppProps> = ({
       setHasInputDraft(hasDraft);
       if (hasDraft) {
         clearStatusNotice();
+        if (usageKeyRef.current) {
+          setDismissedUsageKey(usageKeyRef.current);
+        }
       }
     },
     [clearStatusNotice],
@@ -1264,6 +1278,9 @@ export const App: React.FC<AppProps> = ({
     async (payload: TextInputSubmitPayload) => {
       const { text, pastes, media } = payload;
       clearStatusNotice();
+      if (usageKeyRef.current) {
+        setDismissedUsageKey(usageKeyRef.current);
+      }
 
       if (pastes.length === 0 && media.length === 0) {
         const dispatchResult = await commands.dispatch(text, {
@@ -1477,8 +1494,13 @@ export const App: React.FC<AppProps> = ({
     snapshot.usage && snapshot.usage.maxTokens > 0
       ? snapshot.usage.useTokens / snapshot.usage.maxTokens
       : 0;
-  const showHighUsageHint = usageRatio >= 0.8;
-  const showHandoffHint = !showHighUsageHint && shouldSuggestHandoff(snapshot.usage);
+  const hideUsageHint =
+    hasInputDraft || (usageKey !== null && dismissedUsageKey === usageKey);
+  const showHighUsageHint = !hideUsageHint && usageRatio >= 0.8;
+  const showHandoffHint =
+    !hideUsageHint &&
+    !showHighUsageHint &&
+    shouldSuggestHandoff(snapshot.usage);
   const usagePct = Math.min(100, Math.round(usageRatio * 100));
 
   const isEmptySession =
@@ -1646,15 +1668,10 @@ export const App: React.FC<AppProps> = ({
 
         {isSpinnerVisible && (
           <ProcessingSpinner
+            thinkingSentence={getLiveThinkingSentence(snapshot.liveBlocks)}
             accumulatedSeconds={spinnerAccumulatedSeconds}
-            inProgress={
-              snapshot.todos.find((item) => item.status === 'in_progress')
-                ?.progressText || ''
-            }
-            nextProgress={
-              snapshot.todos.find((item) => item.status === 'pending')?.title ||
-              ''
-            }
+            todos={snapshot.todos}
+            terminalWidth={terminalWidth}
             theme={activeTheme}
           />
         )}
@@ -1982,7 +1999,7 @@ export const App: React.FC<AppProps> = ({
         )}
       </Box>
 
-      {/* Bottom Dock: optional goal bar + design hint + todos + high-usage hint + multiline input + compact status bar */}
+      {/* Bottom Dock: optional goal bar + design hint + high-usage hint + multiline input + compact status bar */}
       <Box flexDirection="column" marginTop={0}>
         <GoalBar
           goal={snapshot.goal}
@@ -1997,36 +2014,34 @@ export const App: React.FC<AppProps> = ({
             </Text>
           </Box>
         )}
-        {snapshot.todos.length > 0 && (
-          <TodoPanel
-            todos={snapshot.todos}
-            terminalWidth={terminalWidth}
-            theme={activeTheme}
-            lang={activeLang}
-            expanded={isFullExpanded}
-            expandLevel={effectiveExpandLevel}
-            hasToolGroups={hasToolGroups}
-          />
-        )}
         {showHighUsageHint && (
           <Box paddingRight={1}>
-            <Text
-              color={resolveColor(
-                activeTheme,
-                usageRatio >= 0.9 ? 'error' : 'warning',
-              )}
-              wrap="truncate-end"
-            >
-              {STATUS_ICONS.warning}{' '}
-              {t(activeLang, 'app.highUsageWarning', { pct: usagePct })}
+            <Text wrap="truncate-end">
+              <Text
+                color={resolveColor(
+                  activeTheme,
+                  usageRatio >= 0.9 ? 'error' : 'warning',
+                )}
+              >
+                {STATUS_ICONS.warning}
+              </Text>
+              <Text color={resolveColor(activeTheme, 'muted')}>
+                {' '}
+                {t(activeLang, 'app.highUsageWarning', { pct: usagePct })}
+              </Text>
             </Text>
           </Box>
         )}
         {showHandoffHint && (
           <Box paddingRight={1}>
-            <Text color={resolveColor(activeTheme, 'accent')} wrap="truncate-end">
-              {STATUS_ICONS.info}{' '}
-              {t(activeLang, 'app.handoffSuggestHint', { pct: usagePct })}
+            <Text wrap="truncate-end">
+              <Text color={resolveColor(activeTheme, 'accent')}>
+                {STATUS_ICONS.info}
+              </Text>
+              <Text color={resolveColor(activeTheme, 'muted')}>
+                {' '}
+                {t(activeLang, 'app.handoffSuggestHint', { pct: usagePct })}
+              </Text>
             </Text>
           </Box>
         )}
