@@ -53,6 +53,7 @@ export function loadReplayFixture(filePath: string): ReplayStep[] {
 export class ReplaySessionController implements SessionController {
   private readonly store: SessionStore;
   private readonly steps: ReplayStep[];
+  private readonly instant: boolean;
   private cursor = 0;
   private timer: NodeJS.Timeout | null = null;
   private waitingForInteraction = false;
@@ -68,9 +69,11 @@ export class ReplaySessionController implements SessionController {
       agentMode: AgentMode;
       model?: string;
       hydratedSnapshot?: SessionSnapshot;
+      instant?: boolean;
     },
   ) {
     this.steps = steps;
+    this.instant = Boolean(opts.instant);
     this.store = new SessionStore({
       sessionId: opts.sessionId || 'replay-session',
       workingDir: opts.workingDir,
@@ -106,7 +109,7 @@ export class ReplaySessionController implements SessionController {
           type: 'quickchat:response',
           data: {
             question,
-            content: `（--replay 离线模拟回答）收到旁路问题：**${question}**\n\n公式示例：$E = mc^2$`,
+            content: `（--replay 离线模拟回答）收到快速提问：**${question}**\n\n公式示例：$E = mc^2$`,
           },
         });
         return;
@@ -146,8 +149,8 @@ export class ReplaySessionController implements SessionController {
     this.store.dispatch({
       type: 'local:system:notice',
       data: {
-        level: 'info',
-        text: '当前处于 --replay 离线回放模式，不会请求真实模型。',
+        level: 'muted',
+        text: '离线回放模式，不会请求真实模型',
       },
     });
   }
@@ -649,16 +652,33 @@ export class ReplaySessionController implements SessionController {
     ) {
       return;
     }
+    if (this.instant) {
+      this.drainInstant();
+      return;
+    }
     const step = this.steps[this.cursor];
     const delay = step.delayMs ?? 120;
     this.timer = setTimeout(() => {
       this.timer = null;
-      this.executeStep();
+      if (this.executeOneStep()) {
+        this.scheduleNext();
+      }
     }, delay);
   }
 
-  private executeStep(): void {
-    if (this.disposed || this.cursor >= this.steps.length) return;
+  private drainInstant(): void {
+    while (
+      !this.disposed &&
+      !this.waitingForInteraction &&
+      this.cursor < this.steps.length
+    ) {
+      this.executeOneStep();
+    }
+    this.store.flush(true);
+  }
+
+  private executeOneStep(): boolean {
+    if (this.disposed || this.cursor >= this.steps.length) return false;
     const step = this.steps[this.cursor++];
     const ev = step.event;
 
@@ -670,8 +690,7 @@ export class ReplaySessionController implements SessionController {
       ev.data.toolId &&
       this.deniedToolIds.has(ev.data.toolId)
     ) {
-      this.scheduleNext();
-      return;
+      return true;
     }
 
     this.store.dispatch(ev);
@@ -682,9 +701,9 @@ export class ReplaySessionController implements SessionController {
       ev.type === 'plan:exit:request'
     ) {
       this.waitingForInteraction = true;
-      return;
+      return false;
     }
 
-    this.scheduleNext();
+    return true;
   }
 }

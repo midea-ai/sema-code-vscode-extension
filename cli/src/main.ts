@@ -61,6 +61,10 @@ program
     'Continue the most recent session in the current working directory',
   )
   .option('--replay <file>', 'Replay a JSONL session event fixture offline')
+  .option(
+    '--delay',
+    'Simulate step delayMs during --replay (skipped by default)',
+  )
   .option('--spike', 'Run ESM + Ink 5 + sema-core interop verification spike')
   .action(
     async (opts: {
@@ -71,6 +75,7 @@ program
       resume?: string | boolean;
       continue?: boolean;
       replay?: string;
+      delay?: boolean;
       spike?: boolean;
     }) => {
       if (opts.spike) {
@@ -88,6 +93,7 @@ program
         resume: opts.resume,
         continue: opts.continue,
         replay: opts.replay,
+        replayDelay: Boolean(opts.delay),
       });
     },
   );

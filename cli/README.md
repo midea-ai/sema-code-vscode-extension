@@ -8,7 +8,7 @@
 
 - **多模式交互**：支持 `Agent`（常规开发）、`Plan`（方案规划）、`Design`（界面与设计系统）三种运行模式。
 - **精细权限控制**：提供 `Ask`、`AutoEdit`、`AutoRun`、`Bypass` 四档权限策略，支持按工具类型细粒度配置。
-- **完整会话能力**：支持会话持久化恢复（`--resume` / `--continue`）、上下文压缩（`/compact`）、轮次分叉（`/turns`）、会话交接（`/handoff`）、长期目标（`/goal`）与旁路问答（`/quickchat`）。
+- **完整会话能力**：支持会话持久化恢复（`--resume` / `--continue`）、上下文压缩（`/compact`）、轮次分叉（`/turns`）、会话交接（`/handoff`）、长期目标（`/goal`）与快速提问（`/quickchat`）。
 - **代码安全保障**：内置文件变更检查点与 Diff 回退（`/changes`），以及针对未提交改动或指定提交范围的代码审查（`/review`）。
 - **可扩展生态**：内置 MCP 服务器、Skills、Agents、自定义斜杠命令、Rules/Memory、Hooks、Plugins、定时任务（Cron）与 Chrome 浏览器控制管理。
 - **脚本化友好**：所有非交互子命令均支持 `--json` 结构化输出，便于集成到脚本与 CI 流程。
@@ -57,7 +57,8 @@ sema-code [options]
 | `--permission <level>` | 指定权限档位：`Ask` \| `AutoEdit` \| `AutoRun` \| `Bypass` |
 | `--resume [sessionId]` | 恢复指定 ID 的历史会话；不传 ID 时打开交互式会话选择器 |
 | `-c, --continue` | 继续当前工作目录最近一次会话 |
-| `--replay <file>` | 离线回放 JSONL 会话事件记录文件 |
+| `--replay <file>` | 离线回放 JSONL 会话事件记录文件（默认跳过 `delayMs` 直接渲染） |
+| `--delay` | 配合 `--replay` 使用，显式按 `delayMs` 逐步模拟流式回放 |
 | `-V, --version` | 查看当前版本号 |
 | `-h, --help` | 查看帮助信息 |
 
@@ -129,7 +130,7 @@ sema-code browser [status | on | off]
 | | `/review [uncommitted\|<commit>\|<from>..<to>]` | 代码审查（未提交改动或指定提交范围） |
 | | `/tasks` (`/bg`) | 查看与管理后台任务和子代理 |
 | | `/goal [description]` | 管理或设定长期目标 |
-| | `/quickchat [question]` | 发起不干扰主会话的旁路问答 |
+| | `/quickchat [question]` | 快速提问（不干扰主会话上下文） |
 | | `/design` | 打开设计系统与设计资产面板 |
 | **扩展与生态** | `/mcp` | 管理 MCP 服务器 |
 | | `/skills` (`/skill`) | 管理 Skills 技能 |

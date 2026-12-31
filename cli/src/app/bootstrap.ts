@@ -39,6 +39,7 @@ export interface StartCliOptions {
   readonly resume?: string | boolean;
   readonly continue?: boolean;
   readonly replay?: string;
+  readonly replayDelay?: boolean;
 }
 
 export async function startCliApp(options: StartCliOptions): Promise<void> {
@@ -145,6 +146,7 @@ export async function startCliApp(options: StartCliOptions): Promise<void> {
         permissionLevel,
         agentMode,
         model: options.model,
+        instant: !options.replayDelay,
       });
     }
 
@@ -197,8 +199,7 @@ export async function startCliApp(options: StartCliOptions): Promise<void> {
       t(cliConfig.lang, 'bootstrap.restoredFromCore', {
         sessionId: targetSessionId,
       }),
-      'info',
-      t(cliConfig.lang, 'bootstrap.restoredFromCoreTitle'),
+      'muted',
     );
     return ctrl;
   };
@@ -232,7 +233,7 @@ export async function startCliApp(options: StartCliOptions): Promise<void> {
 
   activeController = await openSession(startupSessionId);
   if (startupNotice) {
-    activeController.appendSystemNotice(startupNotice, 'info');
+    activeController.appendSystemNotice(startupNotice, 'muted');
   }
   attachAutosaver(activeController);
 
@@ -352,6 +353,13 @@ export async function startCliApp(options: StartCliOptions): Promise<void> {
     }
   };
 
+  if (
+    !options.replayDelay &&
+    activeController instanceof ReplaySessionController
+  ) {
+    activeController.start();
+  }
+
   inkInstance = render(
     React.createElement(App, {
       pkgName: options.pkgName,
@@ -404,7 +412,10 @@ export async function startCliApp(options: StartCliOptions): Promise<void> {
     { exitOnCtrlC: false },
   );
 
-  if (activeController instanceof ReplaySessionController) {
+  if (
+    options.replayDelay &&
+    activeController instanceof ReplaySessionController
+  ) {
     activeController.start();
   }
 
