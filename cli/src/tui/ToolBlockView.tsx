@@ -17,17 +17,17 @@ import type {
 } from '../render/tools/types.js';
 import { ToolBodyView } from './StyledLines.js';
 
-let sharedSpinnerFrame = 0;
+let sharedSpinnerTick = 0;
 let sharedSpinnerTimer: ReturnType<typeof setInterval> | null = null;
-const spinnerListeners = new Set<(frame: number) => void>();
+const spinnerListeners = new Set<(tick: number) => void>();
 
-function subscribeSpinnerFrame(listener: (frame: number) => void): () => void {
+function subscribeSpinnerTick(listener: (tick: number) => void): () => void {
   spinnerListeners.add(listener);
   if (!sharedSpinnerTimer) {
     sharedSpinnerTimer = setInterval(() => {
-      sharedSpinnerFrame = (sharedSpinnerFrame + 1) % SPINNER_FRAMES.length;
+      sharedSpinnerTick = (sharedSpinnerTick + 1) % 1_000_000;
       for (const fn of spinnerListeners) {
-        fn(sharedSpinnerFrame);
+        fn(sharedSpinnerTick);
       }
     }, 80);
   }
@@ -36,20 +36,26 @@ function subscribeSpinnerFrame(listener: (frame: number) => void): () => void {
     if (spinnerListeners.size === 0 && sharedSpinnerTimer) {
       clearInterval(sharedSpinnerTimer);
       sharedSpinnerTimer = null;
-      sharedSpinnerFrame = 0;
+      sharedSpinnerTick = 0;
     }
   };
 }
 
-export const SpinnerGlyph: React.FC<{ readonly color?: string }> = ({ color }) => {
-  const [frame, setFrame] = useState(sharedSpinnerFrame);
+export function useSpinnerTick(): number {
+  const [tick, setTick] = useState(sharedSpinnerTick);
 
   useEffect(() => {
-    setFrame(sharedSpinnerFrame);
-    return subscribeSpinnerFrame(setFrame);
+    setTick(sharedSpinnerTick);
+    return subscribeSpinnerTick(setTick);
   }, []);
 
-  return <Text color={color}>{SPINNER_FRAMES[frame]}</Text>;
+  return tick;
+}
+
+export const SpinnerGlyph: React.FC<{ readonly color?: string }> = ({ color }) => {
+  const tick = useSpinnerTick();
+
+  return <Text color={color}>{SPINNER_FRAMES[tick % SPINNER_FRAMES.length]}</Text>;
 };
 
 interface ToolBlockViewProps {

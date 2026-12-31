@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, Text } from 'ink';
-import { STATUS_ICONS } from '../render/icons.js';
+import { SPINNER_FRAMES, STATUS_ICONS } from '../render/icons.js';
 import { displayWidth, truncateEnd } from '../render/terminalText.js';
 import { resolveColor, type ThemePalette } from '../render/theme.js';
 import type { FeedBlock, TodoItem } from '../session/types.js';
-import { SpinnerGlyph } from './ToolBlockView.js';
+import { useSpinnerTick } from './ToolBlockView.js';
 
 const DEFAULT_THINKING_SWITCH_MS = 2_000;
 const MIN_SENTENCE_DISPLAY_WIDTH = 6;
@@ -111,6 +111,116 @@ export function formatSpinnerTime(seconds: number): string {
   return `${minutes}m${remainingSeconds}s`;
 }
 
+export interface ShimmerSegment {
+  readonly text: string;
+  readonly color: string | undefined;
+}
+
+function parseHexColor(hex: string): [number, number, number] | null {
+  const match = /^#([0-9a-fA-F]{6})$/.exec(hex.trim());
+  if (!match) return null;
+  const raw = match[1];
+  return [
+    parseInt(raw.slice(0, 2), 16),
+    parseInt(raw.slice(2, 4), 16),
+    parseInt(raw.slice(4, 6), 16),
+  ];
+}
+
+function toHexColor(r: number, g: number, b: number): string {
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+  return (
+    '#' +
+    [clamp(r), clamp(g), clamp(b)]
+      .map((v) => v.toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
+function mixHexColor(a: string, b: string, t: number): string {
+  const rgbA = parseHexColor(a);
+  const rgbB = parseHexColor(b);
+  if (!rgbA || !rgbB) return a;
+  const clamped = Math.max(0, Math.min(1, t));
+  return toHexColor(
+    rgbA[0] + (rgbB[0] - rgbA[0]) * clamped,
+    rgbA[1] + (rgbB[1] - rgbA[1]) * clamped,
+    rgbA[2] + (rgbB[2] - rgbA[2]) * clamped,
+  );
+}
+
+/**
+ * Splits `text` into contiguous color runs with a smooth cosine highlight band
+ * sweeping left-to-right across the text on top of the theme's `muted` base color.
+ */
+export function buildShimmerSegments(
+  text: string,
+  tick: number,
+  theme: ThemePalette,
+): ShimmerSegment[] {
+  const mutedColor = resolveColor(theme, 'muted');
+  if (!text || theme.noColor || !mutedColor || !parseHexColor(mutedColor)) {
+    return text ? [{ text, color: mutedColor }] : [];
+  }
+
+  const totalCols = displayWidth(text);
+  if (totalCols <= 0) {
+    return [{ text, color: mutedColor }];
+  }
+
+  const secondaryColor = resolveColor(theme, 'secondary');
+  const extreme = theme.appearance === 'light' ? '#0f172a' : '#ffffff';
+  const peakColor = secondaryColor
+    ? mixHexColor(secondaryColor, extreme, 0.65)
+    : extreme;
+
+  const bandHalfWidth = Math.max(2.5, Math.min(5, totalCols * 0.25));
+  const sweepSteps = Math.max(
+    14,
+    Math.min(26, Math.round(totalCols * 0.55) + 10),
+  );
+  const pauseSteps = 5;
+  const cycleSteps = sweepSteps + pauseSteps;
+  const phase = ((tick % cycleSteps) + cycleSteps) % cycleSteps;
+
+  if (phase >= sweepSteps) {
+    return [{ text, color: mutedColor }];
+  }
+
+  const progress = phase / sweepSteps;
+  const bandCenter = -bandHalfWidth + progress * (totalCols + bandHalfWidth * 2);
+
+  const segments: Array<{ text: string; color: string }> = [];
+  let col = 0;
+
+  for (const ch of text) {
+    const w = displayWidth(ch);
+    if (w === 0 && segments.length > 0) {
+      segments[segments.length - 1].text += ch;
+      continue;
+    }
+
+    const charCenter = col + w / 2;
+    col += w;
+
+    const dist = Math.abs(charCenter - bandCenter) / bandHalfWidth;
+    let color = mutedColor;
+    if (dist < 1) {
+      const intensity = 0.5 * (1 + Math.cos(Math.PI * dist));
+      color = mixHexColor(mutedColor, peakColor, intensity);
+    }
+
+    const prev = segments[segments.length - 1];
+    if (prev && prev.color === color) {
+      prev.text += ch;
+    } else {
+      segments.push({ text: ch, color });
+    }
+  }
+
+  return segments;
+}
+
 export const ProcessingSpinner: React.FC<ProcessingSpinnerProps> = React.memo(
   ({
     thinkingSentence = null,
@@ -170,8 +280,8 @@ export const ProcessingSpinner: React.FC<ProcessingSpinnerProps> = React.memo(
     const accentColor = resolveColor(theme, 'accent');
     const primaryColor = resolveColor(theme, 'primary');
     const mutedColor = resolveColor(theme, 'muted');
-    const subtleColor = resolveColor(theme, 'subtle');
     const successColor = resolveColor(theme, 'success');
+    const spinnerTick = useSpinnerTick();
 
     const completedCount = todos.filter((item) => item.status === 'completed').length;
     const hasActiveTodos = todos.length > 0 && completedCount < todos.length;
@@ -180,7 +290,7 @@ export const ProcessingSpinner: React.FC<ProcessingSpinnerProps> = React.memo(
       ? `${completedCount}/${todos.length} ${stepWord} · `
       : '';
     const timeSuffix =
-      elapsedTime > 0 ? ` (${formatSpinnerTime(elapsedTime)})` : '';
+      elapsedTime > 0 ? ` ${formatSpinnerTime(elapsedTime)}` : '';
 
     const contentBudget = Math.max(16, terminalWidth - 4);
     const statusTextBudget = Math.max(
@@ -188,6 +298,11 @@ export const ProcessingSpinner: React.FC<ProcessingSpinnerProps> = React.memo(
       contentBudget - displayWidth(stepsPrefix) - displayWidth(timeSuffix),
     );
     const clippedStatusText = truncateEnd(displayedText, statusTextBudget);
+    const statusSegments = buildShimmerSegments(
+      clippedStatusText,
+      spinnerTick,
+      theme,
+    );
     const maxLineWidth = Math.max(24, terminalWidth - 6);
 
     const renderTodoItem = (item: TodoItem) => {
@@ -231,12 +346,22 @@ export const ProcessingSpinner: React.FC<ProcessingSpinnerProps> = React.memo(
       <Box flexDirection="column" marginBottom={1} paddingRight={2}>
         <Box flexDirection="row">
           <Box width={2} flexShrink={0}>
-            <SpinnerGlyph color={subtleColor} />
+            <Text color={mutedColor}>
+              {SPINNER_FRAMES[spinnerTick % SPINNER_FRAMES.length]}
+            </Text>
           </Box>
           <Box flexGrow={1} flexShrink={1}>
-            <Text color={subtleColor} wrap="truncate-end">
+            <Text color={mutedColor} wrap="truncate-end">
               {stepsPrefix}
-              {clippedStatusText}
+              {statusSegments.map((seg, idx) =>
+                seg.color && seg.color !== mutedColor ? (
+                  <Text key={idx} color={seg.color}>
+                    {seg.text}
+                  </Text>
+                ) : (
+                  <React.Fragment key={idx}>{seg.text}</React.Fragment>
+                ),
+              )}
               {timeSuffix}
             </Text>
           </Box>
